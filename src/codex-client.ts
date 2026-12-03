@@ -133,11 +133,20 @@ function threadSummary(value: unknown, directories: Set<string>): CodexThread | 
 }
 
 // # £discoverCodexThreads.func id=runes.discover-codex-threads feature=collaboration
-export async function discoverCodexThreads(root: string): Promise<CodexThread[]> {
+export async function discoverCodexThreads(root: string, openedRoot?: string): Promise<CodexThread[]> {
   const absolute = plainPath(path.resolve(root));
   const canonical = plainPath(await realpath(absolute));
   const paths = new Set([canonical, absolute]);
-  if (windows) for (const dir of [canonical, absolute]) paths.add(path.toNamespacedPath(dir));
+  // Codex stores the spelling used to open a chat (including Windows 8.3 paths).
+  // A junction may have moved since the viewer opened, so verify it still names this project.
+  if (openedRoot && path.isAbsolute(openedRoot)) {
+    const opened = plainPath(path.resolve(openedRoot));
+    if (!paths.has(opened)) {
+      const resolved = await realpath(opened).catch(() => undefined);
+      if (resolved && pathKey(resolved) === pathKey(canonical)) paths.add(opened);
+    }
+  }
+  if (windows) for (const dir of [...paths]) paths.add(path.toNamespacedPath(dir));
   const directories = new Set([...paths].map(pathKey));
   const { binary, prefix } = await codexCommand(canonical);
   const child = spawn(binary, [...prefix, 'app-server', '--listen', 'stdio://'], {

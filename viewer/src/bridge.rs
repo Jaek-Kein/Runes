@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 
 pub struct Options {
     pub root: PathBuf,
+    opened_root: PathBuf,
     pub bridge: PathBuf,
     pub node: PathBuf,
     pub config: Option<PathBuf>,
@@ -42,13 +43,15 @@ impl Options {
                 _ => return Err(format!("Unknown viewer option: {key}")),
             }
         }
-        let root = fs::canonicalize(root.ok_or("Missing --root")?)
+        let opened_root = std::path::absolute(root.ok_or("Missing --root")?)
             .map_err(|e| format!("Project root: {e}"))?;
+        let root = fs::canonicalize(&opened_root).map_err(|e| format!("Project root: {e}"))?;
         if !root.is_dir() {
             return Err("Project root must be a directory".into());
         }
         Ok(Self {
             root,
+            opened_root,
             bridge: bridge.ok_or("Missing --bridge")?,
             node: node.ok_or("Missing --node")?,
             config,
@@ -65,6 +68,9 @@ impl Options {
     ) -> Result<Reply, Failure> {
         let mut command = Command::new(&self.node);
         command.arg(&self.bridge).arg(action).arg(&self.root);
+        if matches!(action, "sessions" | "send") {
+            command.arg("--codex-cwd").arg(&self.opened_root);
+        }
         if action == "send" {
             if let Some(exe) = &self.desktop_exe {
                 command.arg("--desktop-exe").arg(exe);

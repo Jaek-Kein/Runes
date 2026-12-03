@@ -25,7 +25,8 @@ if (command === 'app-server') {
     if (request.method === 'thread/list') {
       assert.equal(request.params.currentAccountOnly, true);
       assert.equal(request.params.archived, false);
-      result = { data: [{ id, name: 'Fixture chat', cwd: root, source: 'appServer' }], nextCursor: null };
+      const chat = { id, name: 'Fixture chat', cwd: root, source: 'appServer' };
+      result = { data: request.params.cwd.includes(root) ? [chat] : [], nextCursor: null };
     } else assert.equal(request.method, 'initialize');
     console.log(JSON.stringify({ id: request.id, result }));
   }

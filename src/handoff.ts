@@ -9,7 +9,7 @@ type Candidate = CodexThread & { source: 'registered' | 'discovered' };
 interface Sessions { candidates: Candidate[]; warning?: string }
 
 // # £projectSessions.func id=runes.project-sessions feature=collaboration
-export async function projectSessions(root: string): Promise<Sessions> {
+export async function projectSessions(root: string, codexCwd?: string): Promise<Sessions> {
   const registered = (await listRegisteredThreads(root).catch(() => []))
     .filter(thread => Date.parse(thread.updatedAt) >= Date.now() - recentWindow)
     .map(thread => ({ ...thread, source: 'registered' as const }));
@@ -18,7 +18,7 @@ export async function projectSessions(root: string): Promise<Sessions> {
   if (registered.length === 1) return { candidates: registered };
   let known: CodexThread[];
   try {
-    known = await discoverCodexThreads(root);
+    known = await discoverCodexThreads(root, codexCwd);
   } catch (error) {
     // A newly started chat can register locally even on a CLI without thread/list.
     return { candidates: registered,
@@ -56,7 +56,7 @@ function replay(delivery: Delivery, threadId: string): Delivery {
 
 // # £sendProposal.func id=runes.send-proposal feature=collaboration
 export async function sendProposal(root: string, id: string, input: unknown, graph: FlowGraph,
-  options: { exe?: string; config?: string } = {}): Promise<Delivery> {
+  options: { exe?: string; config?: string; codexCwd?: string } = {}): Promise<Delivery> {
   if (!input || typeof input !== 'object' || Object.keys(input).length !== 1 || !('threadId' in input) ||
     typeof input.threadId !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(input.threadId)) {
     throw new ProposalError('Choose a Codex chat for this project.');
@@ -69,7 +69,7 @@ export async function sendProposal(root: string, id: string, input: unknown, gra
   };
   const previous = await getOpen();
   if (previous) return replay(previous, threadId);
-  const { candidates, warning } = await projectSessions(root);
+  const { candidates, warning } = await projectSessions(root, options.codexCwd);
   if (!candidates.some(chat => chat.id.toLowerCase() === threadId)) {
     if (!candidates.length && warning) throw new ProposalError(warning, 503);
     throw new ProposalError('This chat is no longer a candidate for this project. Refresh the chat list.', 409);

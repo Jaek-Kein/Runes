@@ -7,6 +7,7 @@ async function main() {
   let id: string | undefined;
   let config: string | undefined;
   let exe: string | undefined;
+  let codexCwd: string | undefined;
   while (flags.length) {
     const flag = flags.shift();
     const value = flags.shift();
@@ -14,11 +15,12 @@ async function main() {
     if (flag === '--id') id = value;
     else if (flag === '--config') config = value;
     else if (flag === '--desktop-exe') exe = value;
+    else if (flag === '--codex-cwd') codexCwd = value;
     else throw new Error(`Unknown option: ${flag}`);
   }
   if (action === 'sessions') {
     const { projectSessions } = await import('./handoff.js');
-    return { ok: true, value: await projectSessions(root) };
+    return { ok: true, value: await projectSessions(root, codexCwd) };
   }
   const { buildGraph } = await import('./graph.js');
   const graph = await buildGraph(root, config !== undefined ? { config } : {});
@@ -33,7 +35,9 @@ async function main() {
   let value;
   if (action === 'send') {
     const { sendProposal } = await import('./handoff.js');
-    value = await sendProposal(root, id!, input, graph, { ...(exe ? { exe } : {}), ...(config ? { config } : {}) });
+    value = await sendProposal(root, id!, input, graph, {
+      ...(exe && { exe }), ...(config && { config }), ...(codexCwd && { codexCwd }),
+    });
   } else if (action === 'update') {
     value = await updateProposal(root, id!, input, graph);
   } else {

@@ -77,11 +77,15 @@ async function fixture(t, mode) {
 
 test('discovers only matching top-level project chats across pages, without transcript content', async t => {
   const root = await fixture(t, 'list');
-  assert.deepEqual(await discoverCodexThreads(root), [
+  const differentProject = await project(t, {});
+  assert.deepEqual(await discoverCodexThreads(root, differentProject), [
     {id:first, name:'Project chat', updatedAt:'2023-11-14T22:13:20.000Z'}, {id:second},
   ]);
-  const calls = (await readFile(path.join(root, 'calls.jsonl'), 'utf8')).trim().split('\n').map(l => JSON.parse(l).method);
-  assert.deepEqual(calls, ['initialize', 'initialized', 'thread/list', 'thread/list']);
+  const calls = (await readFile(path.join(root, 'calls.jsonl'), 'utf8')).trim().split('\n').map(l => JSON.parse(l));
+  assert.deepEqual(calls.map(c => c.method), ['initialize', 'initialized', 'thread/list', 'thread/list']);
+  for (const { params } of calls.filter(c => c.method === 'thread/list')) {
+    assert.ok(!params.cwd.includes(differentProject));
+  }
 });
 
 test('rejects repeated cursors and reports backend protocol errors without widening scope', async t => {

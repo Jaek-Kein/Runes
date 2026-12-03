@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { exec, execFile, spawn } from 'node:child_process';
-import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -70,7 +70,10 @@ test('the distributed EXE alone opens a project and completes an agent handoff',
   const portable = path.join(folder, 'Runes.exe');
   await copyFile(exe, portable);
   const root = path.join(scratch, projectName);
-  const env = await isolatedEnvironment(scratch, root);
+  // Codex keeps the spelling used to open the chat, including junctions and 8.3 aliases.
+  const openedRoot = path.join(scratch, 'project junction');
+  await symlink(root, openedRoot, 'junction');
+  const env = await isolatedEnvironment(scratch, openedRoot);
   const options = { cwd: folder, env, windowsHide: true };
   const invoke = async (...args) => (await run(portable, args, options)).stdout;
   assert.match(await invoke('--help'), /skill/);
@@ -101,7 +104,7 @@ test('the distributed EXE alone opens a project and completes an agent handoff',
   assert.equal(await readFile(path.join(root, '.runes', backup, 'SKILL.md'), 'utf8'), 'Customized by the project.');
   const agent = async (action, id) => JSON.parse((await run(portable, ['proposal', action, ...(id ? [id] : []), root], options)).stdout);
   assert.deepEqual(await agent('list'), []);
-  const host = spawn(portable, ['--workspace-child', root, '--config', config], { ...options, stdio: ['pipe', 'pipe', 'pipe'] });
+  const host = spawn(portable, ['--workspace-child', openedRoot, '--config', config], { ...options, stdio: ['pipe', 'pipe', 'pipe'] });
   const exited = new Promise((resolve, reject) => {
     host.once('error', reject);
     host.once('close', resolve);
@@ -121,7 +124,10 @@ test('the distributed EXE alone opens a project and completes an agent handoff',
     assert.ok(response.ok, await response.clone().text());
     return response.json();
   };
-  assert.equal((await get('/api/workspace')).graph.nodes[0].id, 'app.start');
+  const { graph, handoff } = await get('/api/workspace');
+  assert.equal(graph.nodes[0].id, 'app.start');
+  assert.equal(await realpath(handoff.exe), await realpath(portable));
+  assert.equal(await realpath(handoff.root), await realpath(root));
   const discovered = await get('/api/codex/sessions');
   assert.deepEqual(discovered.candidates.map(chat => [chat.id, chat.source]), [[threadId, 'discovered']]);
   const hookFile = JSON.parse(await readFile(hooksFile, 'utf8'));
@@ -148,7 +154,7 @@ test('the distributed EXE alone opens a project and completes an agent handoff',
   assert.equal(sentProposal.status, 'open');
   const [queued] = await queuedMessages(env);
   assert.deepEqual(queued.args.slice(0,2), ['--thread', threadId]);
-  for (const text of ['$runes-markers', p.id, portable, root, config]) assert.ok(queued.args[2].includes(text), text);
+  for (const text of ['$runes-markers', p.id, handoff.exe, handoff.root, config]) assert.ok(queued.args[2].includes(text), text);
   await agent('claim', p.id);
   assert.deepEqual(await post(sendRoute, {threadId}), delivery);
   assert.equal((await queuedMessages(env)).length, 1, 'Claim and repeat send must keep the first receipt.');
