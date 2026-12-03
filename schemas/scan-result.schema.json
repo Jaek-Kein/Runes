@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Runes declaration inventory v0.1",
+  "type": "object",
+  "required": ["schemaVersion", "files", "nodes", "diagnostics"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": "0.1" },
+    "files": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "nodes": { "type": "array", "items": { "$ref": "#/definitions/node" } },
+    "diagnostics": { "type": "array", "items": { "$ref": "#/definitions/diagnostic" } }
+  },
+  "definitions": {
+    "position": {
+      "type": "object",
+      "required": ["line", "column", "offset"],
+      "additionalProperties": false,
+      "properties": {
+        "line": { "type": "integer", "minimum": 1 },
+        "column": { "type": "integer", "minimum": 1 },
+        "offset": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "range": {
+      "type": "object",
+      "required": ["start", "end"],
+      "additionalProperties": false,
+      "properties": { "start": { "$ref": "#/definitions/position" }, "end": { "$ref": "#/definitions/position" } }
+    },
+    "node": {
+      "type": "object",
+      "required": ["id", "identity", "name", "role", "features", "file", "declarationKind", "marker", "declaration"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "identity": { "enum": ["explicit", "location"] },
+        "name": { "type": "string", "minLength": 1 },
+        "role": { "enum": ["entry", "component", "func", "hook", "store", "http"] },
+        "features": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$" }, "uniqueItems": true },
+        "label": { "type": "string", "minLength": 1 },
+        "file": { "type": "string", "minLength": 1 },
+        "declarationKind": { "enum": ["function", "variable", "class"] },
+        "marker": { "$ref": "#/definitions/range" },
+        "declaration": { "$ref": "#/definitions/range" }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": ["code", "severity", "message", "file", "range"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "string", "pattern": "^RUNES[0-9]{3}$" },
+        "severity": { "enum": ["error", "warning"] },
+        "message": { "type": "string", "minLength": 1 },
+        "file": { "type": "string", "minLength": 1 },
+        "range": { "$ref": "#/definitions/range" }
+      }
+    }
+  }
+}

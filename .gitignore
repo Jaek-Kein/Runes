@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+.runes/
+viewer/target/
+desktop/target/
+desktop/bundle/
+desktop/gen/
+*.tsbuildinfo

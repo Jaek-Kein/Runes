@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Runes project configuration v1",
+  "type": "object",
+  "required": ["version"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "include": { "$ref": "#/definitions/paths", "description": "Relative source file or directory paths. Defaults to the project root. Globs are not supported." },
+    "exclude": { "$ref": "#/definitions/paths", "description": "Relative paths and their descendants to omit." }
+  },
+  "definitions": {
+    "paths": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "pattern": "^(?!.*[\\*?\\[\\]{}])(?=.*\\S).+$" }
+    }
+  }
+}

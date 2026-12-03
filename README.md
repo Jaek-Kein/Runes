@@ -4,9 +4,61 @@
 
 A marker-driven code flow visualization and collaboration project for agent-assisted web development.
 
-**Status:** Planning · **Focus:** Web Development 
+**Status:** Experimental local workspace covering V1–V4 · **Focus:** Web Development
 
 ---
+
+## Open Runes on Windows
+
+Launch **`Runes.exe`**, choose your project folder, then choose **File → Install agent skill** to make `$runes-markers` available to the project's coding agent. The EXE contains the complete skill, Rust viewer, Node.js runtime and source analyzer. The window uses the system WebView2 runtime. You can also install the skill and inspect the project from PowerShell:
+
+```powershell
+.\Runes.exe "F:\Projects\My App"
+.\Runes.exe skill install "F:\Projects\My App" | Out-Host
+.\Runes.exe validate "F:\Projects\My App" --strict | Out-Host
+.\Runes.exe proposal list "F:\Projects\My App" | ConvertFrom-Json
+```
+
+Open a proposal and choose **Send to Codex** to place it in the project's Codex chat. Runes remembers the chat when an agent runs its CLI. Installing the skill also adds project hooks that can register a chat when you open it or send a prompt. Review those hooks in Codex once. If several chats qualify, select the destination in the viewer. Sending requires a local Codex CLI with the `queue` command. [Chat selection and delivery](docs/workspace.md#send-a-proposal-to-codex)
+
+To build the single Windows x64 executable from source, use an official x64 Node.js 22+ release, the stable Rust MSVC toolchain and Visual Studio C++ Build Tools. Run `npm ci` and `npm run desktop:build`. The output is `dist/desktop/Runes.exe`. [Desktop and workspace guide](docs/workspace.md)
+
+## Try the marker CLI
+
+The marker CLI and source analyzer require Node.js 22+.
+
+```sh
+npm ci
+npm run build
+npm run validate:example
+npm run runes -- scan examples/login --format json --out .runes/login.json
+npm run runes -- graph examples/login --format text
+```
+
+To open the **flow workspace**, install a stable Rust toolchain with Cargo and its native linker, then run the following from this checkout:
+
+```sh
+npm run build:viewer
+npm run view:example
+```
+
+Open the printed local URL. Select the edge from `auth.submit` to `auth.login-request` to inspect the call site or propose a step between them. The Rust viewer embeds the interface, watches the project, and serves cached graph data. The browser uses native SVG and JavaScript. The TypeScript analyzer runs on demand as a separate process.
+
+- [Marker system guide and CLI](docs/marker-system.md)
+- [Workspace and agent handoff guide](docs/workspace.md)
+- [Full implementation roadmap (한국어)](docs/roadmap.md)
+- [Marker specification v0.1](.agents/skills/runes-markers/references/marker-spec.md)
+- [Runes agent skill](.agents/skills/runes-markers/SKILL.md)
+- [Login example](examples/login)
+
+New markers use a durable ID and optional feature membership:
+
+```ts
+// # £login.http id=auth.login-request feature=auth
+export async function login() { /* ... */ }
+```
+
+The original short syntax below is supported with a missing-ID warning. IDs remain stable across declaration renames and file moves.
 
 ## Overview
 
@@ -140,57 +192,43 @@ Through this cycle, Runes aims to make visual representations more than document
 
 **They become a shared development interface between humans and agents.**
 
-## Planned Features
+## Workspace features
 
 ### Agent-Native Marking
 
-Runes will provide an agent skill that guides coding agents to create, update, and validate semantic markers during development.
+Runes provides an [agent skill](.agents/skills/runes-markers/SKILL.md) that guides coding agents to create, update, and validate semantic markers during development.
 
 Markers are intended to become part of the agent's normal implementation workflow, minimizing the need for manual annotation.
 
 ### Code Flow Visualization
 
-Runes aims to transform marked code into interactive graphs representing relationships between functions, components, hooks, stores, and API requests.
-
-Developers will be able to navigate from high-level application flows to the underlying source code.
+The analyzer resolves marked functions, components, hooks and stores, and discovers literal HTTP requests. Select a node or relationship to read the relevant source. Edges carry a kind, an evidence range and a certainty level.
 
 ### Live Synchronization
 
-The visualizer is planned to respond to source code changes and update the corresponding graph.
-
-This will allow developers to observe how application structures evolve as agents implement and modify features.
+The Rust viewer watches the configured project. Edits, file moves, deletions and external proposal updates refresh connected tabs over server-sent events.
 
 ### Feature-Focused Development
 
-Rather than requiring developers to explore an entire codebase, Runes aims to support feature-scoped workspaces.
-
-Developers will be able to focus on specific features, explore their dependencies, and understand how changes may affect related functionality.
-
-These focused views may also serve as structured context for coding agents.
+Select a feature and include its immediate neighbors to inspect shared declarations. The agent CLI exports the nodes, adjacent relationships, files and checks involved in a change proposal.
 
 ### Visual Design and Graph Editing
 
-Runes aims to allow developers to express architectural intentions directly through graph interactions.
-
-Potential capabilities include reconnecting nodes, introducing processing steps, and defining relationships between functions and application state.
-
-Graph modifications will represent proposed changes rather than immediate source code mutations.
+Select endpoints to propose a connection, reconnect an edge, or insert a marked step between two declarations. Preview the changes on the map. Each proposal stores structured expectations separately from the observed graph.
 
 ### Human–Agent Collaboration
 
-The long-term vision of Runes is a collaborative development workspace where humans and agents work from a shared representation of the application.
-
-Developers express what should change, agents implement the requested changes, and Runes helps verify that the resulting code reflects the intended structure.
+An agent working in the same checkout can claim a proposal, implement it with its coding tools, verify it against the latest source and submit it. The developer can review the checks, request changes, accept or reject the proposal. Notes and status history persist across viewer restarts.
 
 ## Architecture
 
-Runes is planned around three main components.
+Runes has three main components.
 
 | Component | Responsibility |
 |---|---|
 | **Runes Skill** | Guides coding agents to create, maintain, and validate semantic markers |
 | **Runes Core** | Parses markers, resolves symbols, analyzes code relationships, and generates graph data |
-| **Runes Visualizer** | Provides interactive code flow visualization and, eventually, visual development and collaboration capabilities |
+| **Runes Visualizer** | A Rust workspace with a Tauri desktop window or browser view for interactive graphs, live updates, proposals and reviews |
 
 ### Design Principles
 
@@ -226,16 +264,16 @@ Agent-generated changes should be validated against the actual implementation be
 
 | Phase | Scope | Status |
 |---|---|---|
-| **V1 — Mark** | Marker specification and agent skill | Planned |
-| **V2 — Visualize** | Source analysis, interactive graphs, and live synchronization | Planned |
-| **V3 — Design** | Graph editing, feature-scoped workspaces, and structured change proposals | Concept |
-| **V4 — Collaborate** | Human–agent collaborative development workspace | Vision |
+| **V1 — Mark** | Marker specification, agent skill, declaration inventory and validation CLI | Implemented |
+| **V2 — Visualize** | Static relationships with evidence, Rust viewer, interactive graph and live sync | Implemented locally |
+| **V3 — Design** | Feature scope and neighbors, graph editing, proposal previews and structured expectations | Implemented locally |
+| **V4 — Collaborate** | Automatic Codex chat registration, queued proposal handoff, agent claims, source verification and review history | Implemented for a shared checkout |
 
-The roadmap reflects the current direction of the project and may evolve as development progresses.
+The [full roadmap](docs/roadmap.md) tracks the deliverables, acceptance criteria and remaining release decisions for each phase.
 
 ## Project Status
 
-Runes is currently in the planning stage.
+Runes is an experimental local tool. The login example is a source-analysis fixture with five marked declarations and one discovered HTTP endpoint. Source verification checks static structure. Application tests remain responsible for behavior. The [workspace guide](docs/workspace.md) describes the supported analysis and collaboration boundaries.
 
 The marker syntax, architecture, supported frameworks, and implementation details are subject to change.
 

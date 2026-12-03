@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { createProposal, getProposal, listProposals, updateProposal, verifyChanges } from '../dist/proposals.js';
+import { isolateCodex, project, mark } from './helpers.mjs';
+
+test.beforeEach(isolateCodex);
+
+const position = { line: 1, column: 1, offset: 0 };
+const range = { start: position, end: position };
+const node = id => ({ id, name: id, role: 'func', identity: 'explicit', features: ['auth'], file: id + '.ts', declaration: range });
+const addNode = { op: 'add-node', id: 'validate', role: 'func' };
+const edge = { source: 'submit', target: 'validate', kind: 'call' };
+const addEdge = { op: 'add-edge', ...edge };
+const removeEdge = { op: 'remove-edge', ...edge };
+const call = { ...edge, certainty: 'verified', file: 'submit.ts', range };
+const graph = { nodes: [node('submit')], edges: [], diagnostics: [] };
+const partial = { ...graph, nodes: [node('submit'), node('validate')] };
+const complete = { ...partial, edges: [call] };
+const intent = { title: 'Validate before submit', feature: 'auth', changes: [addNode, addEdge] };
+
+test('durable proposals keep draft changes separate and verify the latest source before acceptance', async t => {
+  const root = await project(t, { 'app.ts': 'original' });
+  assert.deepEqual(await listProposals(root, graph), []);
+  assert.deepEqual(await readdir(root), ['app.ts']);
+  const created = await createProposal(root, intent, graph);
+  assert.equal(created.status, 'open');
+  assert.equal(created.verification.state, 'unmatched');
+  assert.equal(await readFile(path.join(root, 'app.ts'), 'utf8'), 'original');
+  assert.deepEqual((await listProposals(root, graph)).map(item => item.id), [created.id]);
+  await assert.rejects(updateProposal(root, created.id, { status: 'accepted' }, complete), /Cannot move/);
+  await updateProposal(root, created.id, { status: 'in-progress', actor: 'build agent' }, graph);
+  const submitted = await updateProposal(root, created.id, { status: 'submitted', note: 'Declaration is ready' }, partial);
+  assert.equal(submitted.verification.state, 'partial');
+  await assert.rejects(updateProposal(root, created.id, { status: 'accepted' }, partial), /Only fully matched/);
+  const accepted = await updateProposal(root, created.id, { status: 'accepted', actor: 'reviewer' }, complete);
+  assert.deepEqual(accepted.history.map(event => event.status), ['open', 'in-progress', 'submitted', 'accepted']);
+  assert.equal(accepted.history.at(-1).verification, 'matched');
+  assert.equal((await getProposal(root, created.id, partial)).verification.state, 'partial');
+  assert.equal(accepted.history[2].note, 'Declaration is ready');
+  await assert.rejects(updateProposal(root, created.id, { status: 'in-progress' }, complete), /Cannot move/);
+});
+
+test('concurrent writers preserve notes and only one participant claims an open proposal', async t => {
+  const root = await project(t, {});
+  const { id } = await createProposal(root, intent, graph);
+  const claims = await Promise.allSettled(['one', 'two'].map(actor => updateProposal(root, id, { status: 'in-progress', actor }, graph)));
+  assert.equal(claims.filter(result => result.status === 'fulfilled').length, 1);
+  const notes = Array.from({ length: 6 }, (_, i) => 'note ' + i);
+  await Promise.all(notes.map(note => updateProposal(root, id, { note }, graph)));
+  assert.deepEqual((await getProposal(root, id, graph)).history.flatMap(item => item.note ? [item.note] : []).sort(), notes);
+});
+
+test('inferred, missing and ambiguous source evidence cannot satisfy a relationship change', () => {
+  const inferred = { ...partial, edges: [{ ...call, certainty: 'inferred' }] };
+  for (const change of [addEdge, removeEdge]) {
+    assert.equal(verifyChanges([change], inferred).state, 'unmatched');
+    assert.equal(verifyChanges([change], graph).state, 'unmatched');
+    assert.equal(verifyChanges([change], { ...partial, diagnostics: [{ severity: 'error', file: 'bad.ts', code: 'RUNES011', message: 'Duplicate ID' }] }).state, 'blocked');
+  }
+  assert.equal(verifyChanges([removeEdge], complete).state, 'unmatched');
+  assert.equal(verifyChanges([removeEdge], partial).state, 'matched');
+  assert.equal(verifyChanges([removeEdge], { ...partial, diagnostics: [{ severity: 'warning', file: 'submit.ts', code: 'RUNES014' }] }).state, 'unmatched');
+  assert.equal(verifyChanges([{ ...addNode, name: 'different' }], partial).state, 'unmatched');
+});
+
+test('invalid and contradictory changes cannot create records or escape the project', async t => {
+  const root = await project(t, {});
+  for (const changes of [[], [addEdge], [addNode, addNode], [addNode, addEdge, removeEdge], [{ ...addNode, role: 'made-up' }], [{ ...addEdge, op: 'exec' }]]) {
+    await assert.rejects(createProposal(root, { ...intent, changes }, graph));
+  }
+  await assert.rejects(createProposal(root, { ...intent, source: 'edit' }, graph), /Unknown field/);
+  await assert.rejects(getProposal(root, '../escape', graph), /Invalid proposal ID/);
+  assert.deepEqual(await readdir(root), []);
+});
+
+test('removing the last literal request can satisfy its proposal after the derived endpoint disappears', () => {
+  const removal = { op: 'remove-edge', kind: 'request', source: 'submit', target: 'endpoint:POST /api/login' };
+  assert.equal(verifyChanges([removal], graph).state, 'matched');
+  assert.equal(verifyChanges([removal], { ...graph, diagnostics: [{ severity: 'warning', code: 'RUNES014', file: 'submit.ts' }] }).state, 'unmatched');
+});
+
+test('CLI handoff and verification use the selected project config and rescan after an agent edits code', async t => {
+  const root = await project(t, {
+    'app.ts': mark('submit', 'submit'),
+    'runes.config.json': JSON.stringify({ version: 1, include: ['missing'] }),
+    'feature.json': JSON.stringify({ version: 1, include: ['app.ts'] }),
+  });
+  const { id } = await createProposal(root, intent, graph);
+  const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+  const run = async (action, args = []) => {
+    const positionals = action === 'list' ? [root] : [id, root];
+    const { stdout } = await promisify(execFile)(process.execPath, [cli, 'proposal', action, ...positionals, '--config', 'feature.json', ...args]);
+    return JSON.parse(stdout);
+  };
+  assert.equal((await run('list'))[0].id, id);
+  const handoff = await run('claim', ['--actor', 'editor']);
+  assert.deepEqual(handoff.context.files, ['app.ts']);
+  assert.equal(handoff.proposal.history.at(-1).actor, 'editor');
+  await assert.rejects(run('verify'), error => error.code === 1 && JSON.parse(error.stdout).proposal.verification.state === 'unmatched');
+  await writeFile(path.join(root, 'app.ts'), mark('validate', 'validate') + '\n// # £submit.func id=submit\nexport function submit() { validate(); }\n');
+  const submitted = await run('submit', ['--note', 'Implemented both changes']);
+  assert.equal(submitted.proposal.verification.state, 'matched');
+  const checked = await run('verify');
+  assert.ok(checked.context.expectations.every(item => item.check.met));
+});

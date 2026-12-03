@@ -1,0 +1,490 @@
+import { createGraphView, edgeKey, scopedGraph } from './graph.js';
+import { proposalComposer, renderProposals } from './proposals.js';
+import { api, button, el } from './ui.js';
+import { createCodexHandoff, workspaceSelection } from './codex.js';
+
+const $ = (id) => document.getElementById(id);
+const views = { flow: 'Flow map', proposals: 'Proposals', diagnostics: 'Diagnostics' };
+let workspace,
+  codex,
+  scoped,
+  selection,
+  proposalId,
+  previewId,
+  fromNode,
+  activeView = 'flow',
+  loading,
+  pending = false;
+const notes = new Map(),
+  sourceCache = new Map();
+const graphView = createGraphView($('graph'), selectGraphItem);
+const openComposer = proposalComposer(
+  () => workspace,
+  async (id) => {
+    proposalId = id;
+    await refresh();
+    switchView('proposals');
+  }
+);
+
+function reportError(message = '') {
+  $('error').textContent = message;
+  $('error').hidden = !message;
+}
+function connection(label, good = false) {
+  const badge = $('connection');
+  badge.classList.toggle('live', good);
+  badge.querySelector('span').textContent = label;
+}
+function plural(n, noun) {
+  return `${n} ${noun}${n === 1 ? '' : 's'}`;
+}
+function currentFeature() {
+  return $('feature').value;
+}
+function selectedNode() {
+  return selection?.type === 'node' ? scoped?.nodes.find((node) => node.id === selection.key) : undefined;
+}
+function selectedEdge() {
+  return selection?.type === 'edge'
+    ? scoped?.edges.find((edge) => edgeKey(edge) === selection.key)
+    : undefined;
+}
+function section(parent, title) {
+  const group = el('section', 'section-block');
+  group.append(el('h3', '', title));
+  parent.append(group);
+  return group;
+}
+
+function attachSource(container, file, range, expanded = false) {
+  if (!file || !range || !workspace.graph.files.includes(file)) return;
+  const wrap = el('div', 'section-block'),
+    loc = `${file}:${range.start.line}:${range.start.column}`;
+  wrap.append(el('p', 'filepath', loc));
+  const detail = el('details', 'source-preview'),
+    summary = el('summary', '', 'Source excerpt'),
+    code = el('pre', '', 'Loading…');
+  detail.append(summary, code);
+  wrap.append(detail);
+  container.append(wrap);
+  async function load() {
+    if (!detail.open || code.dataset.loaded) return;
+    try {
+      if (!sourceCache.has(file))
+        sourceCache.set(
+          file,
+          api('/api/source?file=' + encodeURIComponent(file)).catch((e) => {
+            sourceCache.delete(file);
+            throw e;
+          })
+        );
+      const { content } = await sourceCache.get(file);
+      const lines = content.split(/\r\n?|\n/);
+      const last = Math.min(
+        lines.length,
+        range.end.line - (range.end.column === 1 && range.end.line > range.start.line ? 1 : 0)
+      );
+      code.textContent = lines
+        .slice(range.start.line - 1, last)
+        .map((line, i) => `${String(range.start.line + i).padStart(String(last).length, ' ')}  ${line}`)
+        .join('\n');
+      code.dataset.loaded = 'true';
+    } catch (e) {
+      code.textContent = e.message;
+    }
+  }
+  detail.addEventListener('toggle', load);
+  if (expanded) {
+    detail.open = true;
+    void load();
+  }
+}
+function selectGraphItem(item) {
+  if (item.type === 'node' && fromNode) {
+    const target = scoped.nodes.find((node) => node.id === item.key);
+    if (target?.identity === 'location') {
+      reportError('A durable marker ID is required for the target.');
+      return;
+    }
+    const source = fromNode;
+    stopConnecting();
+    openComposer({ source, target: item.key, feature: currentFeature() });
+    return;
+  }
+  selection = item;
+  graphView.highlight(selection);
+  renderInspector();
+  if (matchMedia('(max-width: 700px)').matches) $('inspector').scrollIntoView({ block: 'start' });
+}
+function stopConnecting() {
+  fromNode = undefined;
+  $('map-message').hidden = true;
+}
+function startConnecting(source) {
+  fromNode = source;
+  const msg = $('map-message');
+  msg.replaceChildren(
+    document.createTextNode('Select the target node. '),
+    button('Cancel', stopConnecting)
+  );
+  msg.hidden = false;
+  if (matchMedia('(max-width: 700px)').matches) $('graph').scrollIntoView({ block: 'start' });
+}
+function renderInspector() {
+  const pane = $('inspector'),
+    node = selectedNode(),
+    edge = selectedEdge();
+  const heading = el('div', 'inspector-heading');
+  heading.append(
+    el('h2', '', 'Inspector'),
+    button('Back to map', () => $('graph').scrollIntoView({ block: 'start' }))
+  );
+  pane.replaceChildren(heading);
+  if (node) {
+    pane.append(
+      el('span', 'role-pill', node.proposalAction ? 'Proposed · ' + node.role : node.role),
+      el('h2', 'symbol-name', node.name),
+      el('p', 'node-id', node.id)
+    );
+    if (node.label && node.label !== node.name) pane.append(el('p', 'symbol-label', node.label));
+    if (node.features.length)
+      pane.append(el('p', 'symbol-label', `Feature · ${node.features.join(', ')}`));
+    attachSource(pane, node.file, node.declaration, true);
+    const neighbors = scoped.edges.filter((e) => e.source === node.id || e.target === node.id);
+    const relations = section(pane, `Connections · ${neighbors.length}`);
+    if (!neighbors.length) relations.append(el('p', 'muted', 'No connections in this view.'));
+    for (const rel of neighbors) {
+      const outgoing = rel.source === node.id,
+        other = outgoing ? rel.target : rel.source;
+      const otherNode = scoped.nodes.find((n) => n.id === other);
+      const b = button(
+        `${outgoing ? '→' : '←'} ${otherNode?.name ?? other}`,
+        () => selectGraphItem({ type: 'edge', key: edgeKey(rel) }),
+        'link-row'
+      );
+      b.append(el('small', '', rel.kind));
+      relations.append(b);
+    }
+    if (!previewId && node.identity !== 'location') {
+      const actions = el('div', 'row-actions');
+      actions.append(button('Connect from here', () => startConnecting(node.id)));
+      pane.append(actions);
+    }
+  } else if (edge) {
+    pane.append(
+      el(
+        'span',
+        'kind-pill',
+        edge.proposalAction
+          ? 'Proposed ' + (edge.proposalAction === 'add' ? 'addition' : 'removal')
+          : edge.certainty
+      ),
+      el('h2', 'symbol-name', edge.kind)
+    );
+    for (const [label, key] of [
+      ['From', edge.source],
+      ['To', edge.target]
+    ]) {
+      const item = scoped.nodes.find((n) => n.id === key);
+      const block = section(pane, label);
+      block.append(button(item?.name ?? key, () => selectGraphItem({ type: 'node', key }), 'link-row'));
+    }
+    attachSource(pane, edge.file, edge.range, true);
+    const editable = [edge.source, edge.target].every((id) =>
+      scoped.nodes.some((n) => n.id === id && n.identity !== 'location')
+    );
+    if (editable && !previewId) {
+      const actions = el('div', 'row-actions');
+      for (const [action, title] of [
+        ['reconnect', 'Reconnect'],
+        ['insert', 'Insert step'],
+        ['remove', 'Remove connection']
+      ]) {
+        actions.append(button(title, () => openComposer({ action, edge, feature: currentFeature() })));
+      }
+      pane.append(actions);
+    }
+  } else pane.append(el('p', 'muted', 'Select a node or connection to inspect its source.'));
+}
+function searchNodes() {
+  const query = $('search').value.trim().toLocaleLowerCase(),
+    results = $('search-results');
+  results.replaceChildren();
+  results.hidden = !query || !scoped;
+  if (results.hidden) return;
+  const match = scoped.nodes
+    .filter((n) =>
+      [n.id, n.name, n.label, n.file].some((value) => value?.toLocaleLowerCase().includes(query))
+    )
+    .slice(0, 20);
+  for (const n of match)
+    results.append(
+      button(n.name + ' · ' + n.id, () => {
+        $('search').value = '';
+        results.hidden = true;
+        selectGraphItem({ type: 'node', key: n.id });
+        graphView.focus(n.id);
+      })
+    );
+  if (!match.length) results.append(el('p', 'muted', 'No matching nodes in this view.'));
+}
+function previewGraph(graph, proposal) {
+  const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
+  let edges = [...graph.edges];
+  for (const change of proposal.changes) {
+    if (change.op === 'add-node') {
+      const current = nodes.get(change.id);
+      nodes.set(change.id, {
+        ...(current ?? {
+          id: change.id,
+          name: change.name || change.id,
+          role: change.role,
+          features: proposal.feature ? [proposal.feature] : []
+        }),
+        proposalAction: 'add'
+      });
+    } else {
+      const action = change.op === 'add-edge' ? 'add' : 'remove';
+      let found = false;
+      edges = edges.map((edge) => {
+        if (edge.source !== change.source || edge.target !== change.target || edge.kind !== change.kind)
+          return edge;
+        found = true;
+        return { ...edge, proposalAction: action };
+      });
+      if (!found)
+        edges.push({
+          source: change.source,
+          target: change.target,
+          kind: change.kind,
+          certainty: 'proposed',
+          proposalAction: action
+        });
+    }
+  }
+  return { nodes: [...nodes.values()], edges };
+}
+function renderFlow() {
+  const proposal = workspace.proposals.find((p) => p.id === previewId);
+  const banner = $('preview');
+  banner.hidden = !proposal;
+  if (proposal) {
+    banner.replaceChildren(
+      document.createTextNode('Proposal · ' + proposal.title),
+      button('Close preview', () => {
+        previewId = undefined;
+        renderFlow();
+      })
+    );
+  }
+  scoped = scopedGraph(
+    proposal ? previewGraph(workspace.graph, proposal) : workspace.graph,
+    currentFeature(),
+    $('dependencies').checked
+  );
+  $('dependencies').disabled = !currentFeature();
+  $('empty-map').hidden = scoped.nodes.length > 0;
+  if (!selectedNode() && !selectedEdge()) {
+    const initial = scoped.nodes.find((n) => n.role === 'entry') ?? scoped.nodes[0];
+    selection = initial && { type: 'node', key: initial.id };
+  }
+  if (fromNode && !scoped.nodes.some((n) => n.id === fromNode)) stopConnecting();
+  graphView.draw(scoped);
+  graphView.highlight(selection);
+  renderInspector();
+  $('summary').textContent = [
+    plural(scoped.nodes.length, 'node'),
+    plural(scoped.edges.length, 'connection'),
+    plural(new Set(scoped.nodes.map((n) => n.file).filter(Boolean)).size, 'source file')
+  ].join('  ·  ');
+  searchNodes();
+}
+async function updateProposal(id, payload) {
+  try {
+    await api('/api/proposals/' + encodeURIComponent(id), payload);
+    notes.delete(id);
+    await refresh();
+  } catch (e) {
+    reportError(e.message);
+  }
+}
+function renderQueue() {
+  $('summary').textContent = plural(workspace.proposals.length, 'change proposal');
+  const field = document.activeElement?.matches('#proposals-view textarea')
+    ? document.activeElement
+    : undefined;
+  const cursor = field ? [field.selectionStart, field.selectionEnd] : undefined;
+  const previousFocus = document.activeElement?.dataset.handoffFocus;
+  renderProposals(
+    $('proposals-view'),
+    workspace.proposals,
+    proposalId,
+    (id) => {
+      proposalId = id;
+      renderQueue();
+    },
+    updateProposal,
+    (id) => notes.get(id) ?? '',
+    (id, value) => notes.set(id, value),
+    (id) => {
+      previewId = id;
+      $('feature').value = '';
+      switchView('flow');
+      graphView.fit();
+    },
+    workspace.handoff,
+    codex
+  );
+  if (cursor) {
+    const replacement = $('proposals-view').querySelector('textarea');
+    replacement?.focus({ preventScroll: true });
+    replacement?.setSelectionRange(...cursor);
+  } else if (previousFocus) {
+    const target = $('proposals-view').querySelector(`[data-handoff-focus="${previousFocus}"]:not(:disabled)`)
+      ?? $('proposals-view').querySelector('[data-handoff-focus="delivery"]');
+    target?.focus({ preventScroll: true });
+  }
+}
+function renderDiagnostics() {
+  const panel = $('diagnostics-view'),
+    items = workspace.graph.diagnostics;
+  panel.replaceChildren();
+  $('summary').textContent = plural(items.length, 'diagnostic');
+  if (!items.length) {
+    panel.append(el('div', 'empty-panel', 'No diagnostics in the configured project.'));
+    return;
+  }
+  const list = el('div', 'diagnostic-list');
+  for (const item of items) {
+    const row = el('article', 'diagnostic-row');
+    row.append(el('small', '', `${item.severity} · ${item.code}`), el('p', '', item.message));
+    if (workspace.graph.files.includes(item.file)) attachSource(row, item.file, item.range);
+    else row.append(el('small', 'filepath', item.file));
+    list.append(row);
+  }
+  panel.append(list);
+}
+function switchView(view) {
+  activeView = view;
+  stopConnecting();
+  for (const key of Object.keys(views)) {
+    $(key + '-view').hidden = key !== view;
+    const btn = $('tabs').querySelector(`[data-view="${key}"]`);
+    if (view === key) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  }
+  $('page-title').textContent = views[view];
+  if (!workspace) return;
+  if (view === 'flow') renderFlow();
+  else if (view === 'proposals') renderQueue();
+  else renderDiagnostics();
+}
+function updateWorkspace(next) {
+  const previous = workspace;
+  workspace = next;
+  if (!codex || (previous?.handoff?.root ?? previous?.project) !== (next.handoff?.root ?? next.project)) {
+    codex = createCodexHandoff({
+      request: api,
+      selection: workspaceSelection(next.handoff?.root),
+      changed: () => { if (activeView === 'proposals') renderQueue(); },
+      getProposal: (id) => workspace.proposals.find((item) => item.id === id),
+      refreshWorkspace: refresh
+    });
+  }
+  sourceCache.clear();
+  $('project-name').textContent = next.project;
+  document.title = next.project + ' · Runes';
+  $('proposal-count').textContent = String(next.proposals.length);
+  $('diagnostic-count').textContent = String(next.graph.diagnostics.length);
+  $('new-proposal').disabled = false;
+  const feature = currentFeature();
+  const names = [...new Set(next.graph.nodes.flatMap((n) => n.features))].sort();
+  $('feature').replaceChildren(
+    new Option('All features', ''),
+    ...names.map((name) => new Option(name, name))
+  );
+  if (names.includes(feature)) $('feature').value = feature;
+  $('feature-list').replaceChildren(...names.map((name) => new Option(name, name)));
+  if (!previous) switchView(activeView);
+  else if (activeView === 'flow') renderFlow();
+  else if (activeView === 'proposals') renderQueue();
+  else renderDiagnostics();
+}
+
+// # £refresh.func id=workspace.synchronize feature=workspace
+async function refresh() {
+  pending = true;
+  if (loading) return loading;
+  loading = (async () => {
+    while (pending) {
+      pending = false;
+      try {
+        const next = await api('/api/workspace');
+        updateWorkspace(next);
+        reportError();
+      } catch (e) {
+        reportError(e.message);
+        $('summary').textContent = 'Workspace could not be loaded.';
+      }
+    }
+  })();
+  try {
+    await loading;
+  } finally {
+    loading = undefined;
+  }
+}
+for (const btn of $('tabs').querySelectorAll('button'))
+  btn.addEventListener('click', () => switchView(btn.dataset.view));
+$('new-proposal').addEventListener('click', () =>
+  openComposer({ feature: currentFeature(), source: selectedNode()?.id })
+);
+$('feature').addEventListener('change', () => {
+  stopConnecting();
+  renderFlow();
+});
+$('dependencies').addEventListener('change', renderFlow);
+$('search').addEventListener('input', searchNodes);
+$('search').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    $('search').value = '';
+    searchNodes();
+  }
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    $('search-results').querySelector('button')?.focus();
+  }
+  if (event.key === 'Enter') $('search-results').querySelector('button')?.click();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('.search')) $('search-results').hidden = true;
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    stopConnecting();
+    $('search-results').hidden = true;
+  }
+});
+$('zoom-in').addEventListener('click', () => graphView.zoom(1.25));
+$('zoom-out').addEventListener('click', () => graphView.zoom(0.8));
+$('fit').addEventListener('click', graphView.fit);
+void refresh();
+const events = new EventSource('/api/events');
+events.addEventListener('open', () => {
+  connection('Live sync', true);
+  void refresh();
+});
+events.addEventListener('update', () => {
+  connection('Live sync', true);
+  void refresh();
+});
+events.addEventListener('problem', (event) => {
+  connection('Sync issue');
+  try {
+    reportError(JSON.parse(event.data).message);
+  } catch {
+    reportError('The project scan failed.');
+  }
+});
+events.addEventListener('error', () => connection('Reconnecting'));

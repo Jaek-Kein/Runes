@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Runes flow graph v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "files", "nodes", "edges", "diagnostics"],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "files": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/text" } },
+    "nodes": { "type": "array", "items": { "$ref": "#/definitions/node" } },
+    "edges": { "type": "array", "items": { "$ref": "#/definitions/edge" } },
+    "diagnostics": { "type": "array", "items": { "$ref": "#/definitions/diagnostic" } }
+  },
+  "definitions": {
+    "text": { "type": "string", "minLength": 1 },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["line", "column", "offset"],
+      "properties": {
+        "line": { "type": "integer", "minimum": 1 },
+        "column": { "type": "integer", "minimum": 1 },
+        "offset": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end"],
+      "properties": {
+        "start": { "$ref": "#/definitions/position" },
+        "end": { "$ref": "#/definitions/position" }
+      }
+    },
+    "node": {
+      "type": "object",
+      "required": ["id", "name", "role", "identity", "features", "file", "declaration"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/definitions/text" },
+        "name": { "$ref": "#/definitions/text" },
+        "role": { "enum": ["entry", "component", "func", "hook", "store", "http", "endpoint"] },
+        "identity": { "enum": ["explicit", "location", "endpoint"] },
+        "features": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/text" } },
+        "file": { "$ref": "#/definitions/text" },
+        "declaration": { "$ref": "#/definitions/range" },
+        "label": { "$ref": "#/definitions/text" }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": ["source", "target", "kind", "certainty", "file", "range"],
+      "additionalProperties": false,
+      "properties": {
+        "source": { "$ref": "#/definitions/text" },
+        "target": { "$ref": "#/definitions/text" },
+        "kind": { "enum": ["call", "render", "event", "request", "read", "write"] },
+        "certainty": { "enum": ["verified", "inferred"] },
+        "file": { "$ref": "#/definitions/text" },
+        "range": { "$ref": "#/definitions/range" }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": ["code", "severity", "message", "file", "range"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "string", "pattern": "^RUNES[0-9]{3}$" },
+        "severity": { "enum": ["error", "warning"] },
+        "message": { "$ref": "#/definitions/text" },
+        "file": { "$ref": "#/definitions/text" },
+        "range": { "$ref": "#/definitions/range" }
+      }
+    }
+  }
+}

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f7f7f3" />
+    <title>Runes · Workspace</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23254c37'/%3E%3Cpath d='M10 26V6l12 6-9 4 10 10' fill='none' stroke='%23d4f6c4' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/workspace.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Runes workspace"
+        ><span class="brand-mark" aria-hidden="true">ᚱ</span>Runes</a
+      >
+      <span class="project"><span class="slash">/</span><span id="project-name">Workspace</span></span>
+      <div id="connection" class="connection" role="status"><i></i><span>Connecting</span></div>
+    </header>
+    <main>
+      <nav aria-label="Workspace views" id="tabs">
+        <button type="button" data-view="flow" aria-current="page">Flow map</button>
+        <button type="button" data-view="proposals">
+          Proposals <span id="proposal-count" class="count">0</span>
+        </button>
+        <button type="button" data-view="diagnostics">
+          Diagnostics <span id="diagnostic-count" class="count">0</span>
+        </button>
+      </nav>
+      <div class="page-heading">
+        <div>
+          <h1 id="page-title">Flow map</h1>
+          <p id="summary" class="muted" aria-live="polite">Loading project…</p>
+        </div>
+        <button type="button" id="new-proposal" class="primary" disabled>
+          <span aria-hidden="true">＋</span> New proposal
+        </button>
+      </div>
+      <div id="error" role="alert" hidden></div>
+      <section id="flow-view" aria-label="Flow map">
+        <div class="map-toolbar">
+          <label class="feature-picker"
+            ><span>Feature</span
+            ><select id="feature" aria-label="Feature scope">
+              <option value="">All features</option>
+            </select></label
+          >
+          <label class="dependency-toggle"
+            ><input type="checkbox" id="dependencies" checked /> Include neighbors</label
+          >
+          <div class="search">
+            <span aria-hidden="true">⌕</span
+            ><input
+              type="search"
+              id="search"
+              aria-label="Find a node"
+              placeholder="Find a node…"
+              autocomplete="off"
+            />
+            <div id="search-results" hidden></div>
+          </div>
+        </div>
+        <div class="workspace">
+          <div class="map-pane">
+            <div id="preview" role="status" hidden></div>
+            <div id="map-message" role="status" hidden></div>
+            <svg id="graph" role="group" aria-label="Interactive flow graph" viewBox="0 0 800 580"></svg>
+            <p id="empty-map" class="empty-map" hidden>No marked declarations in this view.</p>
+            <div class="map-footer">
+              <div class="legend">
+                <span><i></i>Verified</span><span><i></i>Inferred</span>
+              </div>
+              <div class="zoom-tools">
+                <button type="button" id="zoom-out" aria-label="Zoom out">−</button
+                ><button type="button" id="fit" title="Fit all nodes">Fit</button
+                ><button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+              </div>
+            </div>
+          </div>
+          <aside id="inspector" class="inspector" aria-label="Selection details">
+            <h2>Inspector</h2>
+            <p class="muted">Select a node or relationship.</p>
+          </aside>
+        </div>
+      </section>
+      <section id="proposals-view" aria-label="Proposals" hidden></section>
+      <section id="diagnostics-view" aria-label="Diagnostics" hidden></section>
+    </main>
+    <dialog id="composer" aria-labelledby="composer-title">
+      <form id="proposal-form">
+        <div class="dialog-heading">
+          <h2 id="composer-title">New proposal</h2>
+          <button type="button" class="close" aria-label="Close proposal editor">×</button>
+        </div>
+        <label
+          >Title<input name="title" required maxlength="200" placeholder="Describe the change"
+        /></label>
+        <label
+          >Description <small>(optional)</small
+          ><textarea name="description" rows="2" placeholder="What should the agent change?"></textarea>
+        </label>
+        <label
+          >Feature <small>(optional)</small><input name="feature" list="feature-list" /><datalist
+            id="feature-list"
+          ></datalist
+        ></label>
+        <fieldset>
+          <legend>Graph changes</legend>
+          <label
+            >Action<select name="action">
+              <option value="connect">Connect nodes</option>
+              <option value="node">Add a declaration</option>
+              <option value="remove">Remove connection</option>
+              <option value="reconnect">Reconnect an edge</option>
+              <option value="insert">Insert a step</option>
+            </select></label
+          >
+          <div id="change-fields"></div>
+          <button type="button" id="add-change" class="quiet">＋ Add to proposal</button>
+          <ol id="draft-changes"></ol>
+        </fieldset>
+        <p id="draft-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" class="quiet close">Cancel</button
+          ><button type="submit" class="primary">Create proposal</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

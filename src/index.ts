@@ -1,0 +1,12 @@
+export { analyzeSource } from './analyze.js';
+export { buildGraph } from './graph.js';
+export type { FlowGraph, GraphEdge, GraphNode } from './graph.js';
+export { createProposal, getProposal, listProposals, updateProposal, verifyChanges } from './proposals.js';
+export type { Change, Proposal, ProposalStatus, Verification } from './proposals.js';
+export { startWorkspace } from './workspace.js';
+export { parseMarker } from './marker.js';
+export type { ParseMarkerResult } from './marker.js';
+export { scanProject, validateConfig } from './project.js';
+export type { ScanOptions, RunesConfig } from './project.js';
+export { MARKER_ROLES } from './types.js';
+export type { Diagnostic, Marker, MarkerNode, MarkerRole, Position, ScanResult, SourceRange } from './types.js';

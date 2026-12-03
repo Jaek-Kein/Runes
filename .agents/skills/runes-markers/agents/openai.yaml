@@ -1,0 +1,4 @@
+interface:
+  display_name: "Runes Markers"
+  short_description: "Maintain markers and implement Runes flow proposals"
+  default_prompt: "Use $runes-markers to implement the requested feature or proposal and verify its flow against the source."
