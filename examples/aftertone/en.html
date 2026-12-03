@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121311">
+  <title>Aftertone — Listening Edition 001</title>
+  <link rel="alternate" hreflang="ko" href="index.html">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="sound.js"></script>
+  <script defer src="cover.js"></script>
+  <script defer src="preview.js"></script>
+</head>
+<body>
+  <header class="mast shell">
+    <a class="brand" href="#edition" aria-label="Aftertone home">
+      <span class="sigil" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      Aftertone<span class="brand-period">.</span>
+    </a>
+    <nav aria-label="Main navigation"><a href="#edition" aria-current="page">Edition</a><a href="#studio">Studio <span aria-hidden="true">↘</span></a><a class="language" href="index.html" hreflang="ko" aria-label="Korean edition">KO</a></nav>
+  </header>
+  <main class="shell">
+    <section class="hero" id="edition" aria-labelledby="headline">
+      <div class="intro">
+        <p class="eyebrow"><span class="edition-line" aria-hidden="true"></span> LISTENING EDITION <span class="issue">001</span></p>
+        <h1 id="headline">After the<br><em>last light.</em></h1>
+        <p class="lede">Four chords for the end of the day.<br>The first listening edition from Aftertone.</p>
+        <div class="transport">
+          <button id="preview-button" type="button" aria-pressed="false" data-stop-label="Stop playback"><span class="play-icon" aria-hidden="true"></span><span id="preview-label">Play sample</span></button>
+          <span class="duration">00:12</span>
+        </div>
+        <div class="status-slot" aria-live="polite" aria-atomic="true">
+          <div id="now-playing" hidden data-track="Evening Waveform"><span class="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="status-label">Now playing</span><strong id="track-title"></strong></div>
+          <span id="audio-error" data-message="This browser couldn’t play the sample."></span>
+        </div>
+      </div>
+      <figure class="cover" aria-labelledby="cover-caption">
+        <canvas id="spectrum" role="img" aria-label="A golden spectral landscape drawn from the frequencies of four chords"></canvas>
+        <figcaption id="cover-caption" class="cover-head"><span>SPECTRAL STUDY</span><span>FIG. 01</span></figcaption>
+        <div class="cover-foot" aria-hidden="true"><span>AT—001</span><span>HARMONIC FIELD</span></div>
+      </figure>
+    </section>
+    <section id="studio" class="notes" aria-labelledby="studio-title">
+      <div><p class="eyebrow notes-label">STUDIO NOTES</p><h2 id="studio-title">Anatomy of a sound</h2></div>
+      <p class="notes-copy">Sine waves swell, overlap and fall away. Each ridge on the cover traces the frequencies you hear and how loud they are at that moment.</p>
+      <dl><div><dt>Key</dt><dd>D major</dd></div><div><dt>Source</dt><dd>Web Audio</dd></div></dl>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121311">
+  <title>Aftertone — 리스닝 에디션 001</title>
+  <link rel="alternate" hreflang="en" href="en.html">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="sound.js"></script>
+  <script defer src="cover.js"></script>
+  <script defer src="preview.js"></script>
+</head>
+<body>
+  <header class="mast shell">
+    <a class="brand" href="#edition" aria-label="Aftertone 처음으로">
+      <span class="sigil" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      Aftertone<span class="brand-period">.</span>
+    </a>
+    <nav aria-label="페이지 메뉴"><a href="#edition" aria-current="page">리스닝 에디션</a><a href="#studio">스튜디오 <span aria-hidden="true">↘</span></a><a class="language" href="en.html" lang="en" hreflang="en" aria-label="English edition">EN</a></nav>
+  </header>
+  <main class="shell">
+    <section class="hero" id="edition" aria-labelledby="headline">
+      <div class="intro">
+        <p class="eyebrow"><span class="edition-line" aria-hidden="true"></span> LISTENING EDITION <span class="issue">001</span></p>
+        <h1 id="headline">저녁을 위한<br><em>짧은 잔향.</em></h1>
+        <p class="lede">하루의 끝에 머무는 네 개의 화음.<br>애프터톤의 첫 번째 사운드 에디션을 들어보세요.</p>
+        <div class="transport">
+          <button id="preview-button" type="button" aria-pressed="false" data-stop-label="재생 멈추기"><span class="play-icon" aria-hidden="true"></span><span id="preview-label">샘플 듣기</span></button>
+          <span class="duration">00:12</span>
+        </div>
+        <div class="status-slot" aria-live="polite" aria-atomic="true">
+          <div id="now-playing" hidden data-track="저녁의 파형"><span class="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="status-label">지금 재생 중</span><strong id="track-title"></strong></div>
+          <span id="audio-error" data-message="이 브라우저에서 샘플을 재생할 수 없습니다."></span>
+        </div>
+      </div>
+      <figure class="cover" aria-labelledby="cover-caption">
+        <canvas id="spectrum" role="img" aria-label="네 화음의 주파수를 겹쳐 그린 황금빛 스펙트럼"></canvas>
+        <figcaption id="cover-caption" class="cover-head"><span>SPECTRAL STUDY</span><span>FIG. 01</span></figcaption>
+        <div class="cover-foot" aria-hidden="true"><span>AT—001</span><span>HARMONIC FIELD</span></div>
+      </figure>
+    </section>
+    <section id="studio" class="notes" aria-labelledby="studio-title">
+      <div><p class="eyebrow notes-label">STUDIO NOTES</p><h2 id="studio-title">소리의 단면</h2></div>
+      <p class="notes-copy">사인파가 천천히 겹쳐지고 다시 흩어집니다. 화면의 능선은 이 소리를 이루는 주파수와 각 음의 세기로 그렸습니다.</p>
+      <dl><div><dt>조성</dt><dd>D major</dd></div><div><dt>음원</dt><dd>Web Audio</dd></div></dl>
+    </section>
+  </main>
+</body>
+</html>
