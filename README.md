@@ -28,7 +28,7 @@ Runes sent the proposal through the real Codex queue to an isolated demo chat wi
 3. Open a Codex chat in that same project, review the installed hooks once, then ask the agent to use `$runes-markers` to mark a feature’s entry point and the function it calls.
 4. Back in Runes, choose **New proposal**, add the change you want, and save it. Open the saved proposal and select **Send to Codex**. If several project chats qualify, pick one. A busy chat processes the proposal after its current turn. Handoff requires a local Codex CLI with `queue` support. [Desktop and handoff guide](docs/workspace.md#send-a-proposal-to-codex)
 
-Each push to `main` builds the Windows executable. Once the analyzer, viewer and desktop tests pass, GitHub Actions publishes that executable in its own release.
+After the analyzer, viewer and desktop tests pass for a push to `main`, CI releases `Runes.exe` under a tag such as `v0.1.0+build.42`. The base version comes from `desktop/tauri.conf.json`, and the build number is the GitHub Actions run number. Release notes list changes from direct pushes and merged pull requests since the nearest published `main` build in the commit history.
 
 <details>
 <summary>Build the Windows executable from source</summary>

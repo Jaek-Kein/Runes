@@ -28,7 +28,7 @@ Runes에서 실제 Codex 큐를 통해 시연 전용 대화로 제안을 보냈�
 3. 같은 프로젝트에서 Codex 대화를 열고 설치된 훅을 한 번 검토합니다. 에이전트에게 `$runes-markers`로 기능의 시작점과 거기서 호출하는 함수에 마커를 달아 달라고 요청합니다.
 4. Runes로 돌아와 **New proposal**을 누르고 원하는 변경을 추가해 저장합니다. 저장한 제안을 열어 **Send to Codex**를 누릅니다. 대화 후보가 여러 개면 직접 고를 수 있습니다. 작업 중인 대화는 현재 턴이 끝난 뒤 제안을 받습니다. 자동 인계에는 `queue`를 지원하는 로컬 Codex CLI가 필요합니다. [데스크톱과 인계 사용법](docs/workspace.md#send-a-proposal-to-codex)
 
-`main`에 반영된 변경마다 CI가 Windows 실행 파일을 빌드합니다. 분석기·뷰어·데스크톱 테스트를 모두 통과한 빌드를 GitHub 릴리스에 게시합니다.
+`main` 푸시가 분석기·뷰어·데스크톱 테스트를 모두 통과하면 CI가 `v0.1.0+build.42`와 같은 태그로 `Runes.exe`를 배포합니다. 기준 버전은 `desktop/tauri.conf.json`에서 가져오고, 빌드 번호에는 GitHub Actions 실행 번호를 사용합니다. 릴리스 노트에는 커밋 이력에서 가장 가까운 이전 `main` 릴리스 이후 직접 푸시하거나 풀 리퀘스트로 병합한 변경이 담깁니다.
 
 <details>
 <summary>소스에서 Windows 실행 파일 빌드하기</summary>

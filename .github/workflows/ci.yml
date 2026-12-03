@@ -75,6 +75,13 @@ jobs:
       group: publish-windows-main
       queue: max
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ needs.desktop.outputs.artifact_id }}
@@ -89,7 +96,11 @@ jobs:
         run: |
           set -euo pipefail
           echo "$EXE_SHA256  release/Runes.exe" | sha256sum --check
-          tag="main-$GITHUB_RUN_NUMBER-${GITHUB_SHA:0:8}"
+          version=$(node -p "require('./desktop/tauri.conf.json').version")
+          suffix="+build.$GITHUB_RUN_NUMBER"
+          if [[ "$version" == *+* ]]; then suffix=".build.$GITHUB_RUN_NUMBER"; fi
+          tag="v$version$suffix"
+          title="Runes $tag · Windows x64"
           state=$(gh api graphql -f owner="$GITHUB_REPOSITORY_OWNER" -f name="${GH_REPO#*/}" -f tag="$tag" -f ref="refs/tags/$tag" -f query='
             query($owner: String!, $name: String!, $tag: String!, $ref: String!) {
               repository(owner: $owner, name: $name) {
@@ -107,10 +118,13 @@ jobs:
             gh release view "$tag" --json assets --jq '.assets[] | select(.size > 0) | .name' | grep -Fx Runes.exe
             exit 0
           fi
+          notes="$RUNNER_TEMP/runes-release-notes.md"
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' |
+            node .github/scripts/release-notes.mjs "$GITHUB_SHA" "$GH_REPO" "$notes"
           if jq -e '.release == null' <<< "$state" > /dev/null; then
             gh release create "$tag" --draft --target "$GITHUB_SHA" \
-              --title "Runes for Windows x64 · build $GITHUB_RUN_NUMBER" \
-              --notes "Windows x64 build of $GITHUB_SHA. Download Runes.exe below."
+              --title "$title" --notes-file "$notes"
           fi
           # Reuse an unfinished draft if a previous attempt stopped during upload.
           test "$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
@@ -122,7 +136,7 @@ jobs:
           # CI jobs can finish out of order. An older successful build still gets its own release.
           latest_tag=$(jq -r '.latestRelease.tagName // ""' <<< "$state")
           latest=true
-          if [[ "$latest_tag" =~ ^main-([0-9]+)- && ${BASH_REMATCH[1]} -gt $GITHUB_RUN_NUMBER ]]; then
+          if [[ ( "$latest_tag" =~ ^main-([0-9]+)- || "$latest_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+.*[.+]build\.([0-9]+)$ ) && ${BASH_REMATCH[1]} -gt $GITHUB_RUN_NUMBER ]]; then
             latest=false
           fi
-          gh release edit "$tag" --draft=false --latest="$latest"
+          gh release edit "$tag" --title "$title" --notes-file "$notes" --draft=false --latest="$latest"

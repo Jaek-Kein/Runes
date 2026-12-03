@@ -4,7 +4,9 @@
 
 Download the Windows x64 executable and double-click it. Select **Open project folder** and choose the directory containing your JavaScript or TypeScript project. To explore the music demo, extract **Source code (zip)** from the matching release and choose `examples/aftertone`. [Download Runes.exe](https://github.com/Jaek-Kein/Runes/releases/latest/download/Runes.exe) · [GitHub Releases](https://github.com/Jaek-Kein/Runes/releases)
 
-Each push to `main` builds the Windows app. Once the analyzer, viewer and desktop tests pass, CI publishes the tested `Runes.exe` under a tag containing the build number and commit ID. The download link follows the latest successful build.
+Each push to `main` builds the Windows app. After the analyzer, viewer and desktop tests pass, CI publishes the tested `Runes.exe`. The tag takes the form `v0.1.0+build.N`. The base version comes from `desktop/tauri.conf.json` and currently matches the npm package version, `0.1.0`. The `+build.N` suffix records the GitHub Actions run number as SemVer build metadata.
+
+Release notes come from Git history. Starting at the released commit, CI finds its nearest ancestor with a published `main` build and lists the changes since that build, including direct commits and merged pull requests. The download link follows the latest successful release.
 
 You can also pass the project path as the executable’s first argument. From the folder containing `Runes.exe`, use the same project path for proposal commands.
 
