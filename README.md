@@ -21,7 +21,19 @@ Runes sent the proposal through the real Codex queue to an isolated demo chat wi
 
 ## Open your first flow
 
-**On Windows.** Build the all-in-one x64 executable from this checkout. You’ll need official x64 Node.js 22 or newer, stable Rust with the MSVC toolchain, and Visual Studio C++ Build Tools. The desktop window uses the system WebView2 runtime.
+**On Windows x64.** Download the latest executable, double-click it and choose **Open project folder**. To follow the demo, extract **Source code (zip)** from the same release and open its `examples\aftertone` folder. The app uses the system WebView2 runtime. [Download Runes.exe](https://github.com/Jaek-Kein/Runes/releases/latest/download/Runes.exe) · [GitHub Releases](https://github.com/Jaek-Kein/Runes/releases)
+
+1. In **Flow map**, choose the `preview` feature. Select the arrow from `startPreview` to `playTone` to read the call site.
+2. Open your own project folder and choose **File → Install agent skill**. The EXE bundles the Rust viewer, the analyzer, its Node.js runtime, and the `$runes-markers` skill.
+3. Open a Codex chat in that same project, review the installed hooks once, then ask the agent to use `$runes-markers` to mark a feature’s entry point and the function it calls.
+4. Back in Runes, choose **New proposal**, add the change you want, and save it. Open the saved proposal and select **Send to Codex**. If several project chats qualify, pick one. A busy chat processes the proposal after its current turn. Handoff requires a local Codex CLI with `queue` support. [Desktop and handoff guide](docs/workspace.md#send-a-proposal-to-codex)
+
+Each push to `main` builds the Windows executable. Once the analyzer, viewer and desktop tests pass, GitHub Actions publishes that executable in its own release.
+
+<details>
+<summary>Build the Windows executable from source</summary>
+
+From this checkout, use official x64 Node.js 22 or newer, stable Rust with the MSVC toolchain, and Visual Studio C++ Build Tools.
 
 ```powershell
 npm ci
@@ -29,10 +41,7 @@ npm run desktop:build
 .\dist\desktop\Runes.exe examples\aftertone
 ```
 
-1. In **Flow map**, choose the `preview` feature. Select the arrow from `startPreview` to `playTone` to read the call site.
-2. Open your own project folder and choose **File → Install agent skill**. The EXE bundles the Rust viewer, the analyzer, its Node.js runtime, and the `$runes-markers` skill.
-3. Open a Codex chat in that same project, review the installed hooks once, then ask the agent to use `$runes-markers` to mark a feature’s entry point and the function it calls.
-4. Back in Runes, choose **New proposal**, add the change you want, and save it. Open the saved proposal and select **Send to Codex**. If several project chats qualify, pick one. A busy chat processes the proposal after its current turn. Handoff requires a local Codex CLI with `queue` support. [Desktop and handoff guide](docs/workspace.md#send-a-proposal-to-codex)
+</details>
 
 **From a terminal.** With Node.js 22+ you can inspect the same example from this checkout. The graph command prints the source location for each relationship.
 

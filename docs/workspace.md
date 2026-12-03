@@ -2,7 +2,11 @@
 
 ## Windows desktop app
 
-Double-click `Runes.exe`, select **Open project folder** and choose the directory containing your JS or TS project. To inspect the included example from a Runes checkout, choose `examples/login`. You can also pass the project path as the first argument. Keep using that same path for proposal commands.
+Download the Windows x64 executable and double-click it. Select **Open project folder** and choose the directory containing your JavaScript or TypeScript project. To explore the music demo, extract **Source code (zip)** from the matching release and choose `examples/aftertone`. [Download Runes.exe](https://github.com/Jaek-Kein/Runes/releases/latest/download/Runes.exe) · [GitHub Releases](https://github.com/Jaek-Kein/Runes/releases)
+
+Each push to `main` builds the Windows app. Once the analyzer, viewer and desktop tests pass, CI publishes the tested `Runes.exe` under a tag containing the build number and commit ID. The download link follows the latest successful build.
+
+You can also pass the project path as the executable’s first argument. From the folder containing `Runes.exe`, use the same project path for proposal commands.
 
 ```powershell
 .\Runes.exe "C:\Projects\my-app"
@@ -16,7 +20,7 @@ Copying the single Windows x64 EXE is sufficient on a machine with WebView2. The
 
 The same EXE provides `scan`, `validate`, `graph` and `proposal`. For a custom project config, launch with `Runes.exe <root> --config <path>`, and use that config when installing the skill from the CLI. `Runes.exe skill show | Out-Host` prints the bundled instructions.
 
-To produce the executable, install an official x64 Node.js 22+ release, Rust with the `x86_64-pc-windows-msvc` target and Visual Studio Build Tools with Desktop development with C++. Packaging reads the official Node checksums and license online. From a build-tools shell:
+To build the executable from source, install an official x64 Node.js 22+ release, Rust with the `x86_64-pc-windows-msvc` target and Visual Studio Build Tools with Desktop development with C++. Packaging reads the official Node checksums and license online. Run these commands from the checkout in a build-tools shell.
 
 ```powershell
 npm ci

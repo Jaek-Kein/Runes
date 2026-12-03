@@ -39,6 +39,9 @@ jobs:
       - run: npm run test:viewer
   desktop:
     runs-on: windows-latest
+    outputs:
+      artifact_id: ${{ steps.package.outputs.artifact-id }}
+      exe_sha256: ${{ steps.checksum.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,7 +51,78 @@ jobs:
       - run: npm ci
       - run: npm run desktop:build
       - run: npm run test:desktop
-      - uses: actions/upload-artifact@v4
+      - id: checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist/desktop/Runes.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+      - id: package
+        uses: actions/upload-artifact@v4
         with:
           name: Runes-Windows-x64
           path: dist/desktop/Runes.exe
+          if-no-files-found: error
+          overwrite: true
+
+  release:
+    name: Publish Windows EXE
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, viewer, desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-windows-main
+      queue: max
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.desktop.outputs.artifact_id }}
+          path: release
+          merge-multiple: true
+      - name: Publish the tested executable
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EXE_SHA256: ${{ needs.desktop.outputs.exe_sha256 }}
+        run: |
+          set -euo pipefail
+          echo "$EXE_SHA256  release/Runes.exe" | sha256sum --check
+          tag="main-$GITHUB_RUN_NUMBER-${GITHUB_SHA:0:8}"
+          state=$(gh api graphql -f owner="$GITHUB_REPOSITORY_OWNER" -f name="${GH_REPO#*/}" -f tag="$tag" -f ref="refs/tags/$tag" -f query='
+            query($owner: String!, $name: String!, $tag: String!, $ref: String!) {
+              repository(owner: $owner, name: $name) {
+                latestRelease { tagName }
+                release(tagName: $tag) { isDraft }
+                ref(qualifiedName: $ref) { name }
+              }
+            }' --jq '.data.repository')
+
+          if jq -e '.ref != null' <<< "$state" > /dev/null; then
+            test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          fi
+          if jq -e '.release.isDraft == false' <<< "$state" > /dev/null; then
+            # A full rerun can rebuild the binary. Keep the original published build.
+            gh release view "$tag" --json assets --jq '.assets[] | select(.size > 0) | .name' | grep -Fx Runes.exe
+            exit 0
+          fi
+          if jq -e '.release == null' <<< "$state" > /dev/null; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" \
+              --title "Runes for Windows x64 · build $GITHUB_RUN_NUMBER" \
+              --notes "Windows x64 build of $GITHUB_SHA. Download Runes.exe below."
+          fi
+          # Reuse an unfinished draft if a previous attempt stopped during upload.
+          test "$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
+          gh release upload "$tag" release/Runes.exe --clobber
+          id=$(gh release view "$tag" --json databaseId --jq .databaseId)
+          digest=$(gh api "repos/$GH_REPO/releases/$id/assets" --jq '.[] | select(.name == "Runes.exe" and .state == "uploaded") | .digest')
+          test "$digest" = "sha256:$EXE_SHA256"
+
+          # CI jobs can finish out of order. An older successful build still gets its own release.
+          latest_tag=$(jq -r '.latestRelease.tagName // ""' <<< "$state")
+          latest=true
+          if [[ "$latest_tag" =~ ^main-([0-9]+)- && ${BASH_REMATCH[1]} -gt $GITHUB_RUN_NUMBER ]]; then
+            latest=false
+          fi
+          gh release edit "$tag" --draft=false --latest="$latest"

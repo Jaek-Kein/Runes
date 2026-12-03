@@ -21,7 +21,19 @@ Runes에서 실제 Codex 큐를 통해 시연 전용 대화로 제안을 보냈�
 
 ## 첫 번째 흐름 열기
 
-**Windows에서 열기.** 이 저장소에서 Windows x64용 실행 파일을 빌드합니다. 공식 x64 Node.js 22 이상, MSVC 대상의 안정 버전 Rust, Visual Studio C++ Build Tools가 필요합니다. 데스크톱 창은 시스템의 WebView2 런타임을 사용합니다.
+**Windows x64에서 열기.** 최신 실행 파일을 내려받아 더블 클릭한 뒤 **Open project folder**를 선택합니다. 시연을 따라 하려면 같은 릴리스의 **Source code (zip)**을 풀고 그 안의 `examples\aftertone` 폴더를 엽니다. 앱은 시스템의 WebView2 런타임을 사용합니다. [Runes.exe 다운로드](https://github.com/Jaek-Kein/Runes/releases/latest/download/Runes.exe) · [GitHub 릴리스](https://github.com/Jaek-Kein/Runes/releases)
+
+1. **Flow map**에서 `preview` 기능을 선택합니다. `startPreview`에서 `playTone`으로 이어지는 화살표를 누르면 호출이 일어나는 코드가 보입니다.
+2. 내 프로젝트 폴더를 열고 **File → Install agent skill**을 선택합니다. 실행 파일 하나에 Rust 뷰어, 분석기와 Node.js 런타임, `$runes-markers` 스킬이 들어 있습니다.
+3. 같은 프로젝트에서 Codex 대화를 열고 설치된 훅을 한 번 검토합니다. 에이전트에게 `$runes-markers`로 기능의 시작점과 거기서 호출하는 함수에 마커를 달아 달라고 요청합니다.
+4. Runes로 돌아와 **New proposal**을 누르고 원하는 변경을 추가해 저장합니다. 저장한 제안을 열어 **Send to Codex**를 누릅니다. 대화 후보가 여러 개면 직접 고를 수 있습니다. 작업 중인 대화는 현재 턴이 끝난 뒤 제안을 받습니다. 자동 인계에는 `queue`를 지원하는 로컬 Codex CLI가 필요합니다. [데스크톱과 인계 사용법](docs/workspace.md#send-a-proposal-to-codex)
+
+`main`에 반영된 변경마다 CI가 Windows 실행 파일을 빌드합니다. 분석기·뷰어·데스크톱 테스트를 모두 통과한 빌드를 GitHub 릴리스에 게시합니다.
+
+<details>
+<summary>소스에서 Windows 실행 파일 빌드하기</summary>
+
+공식 x64 Node.js 22 이상, MSVC 대상의 안정 버전 Rust, Visual Studio C++ Build Tools를 설치한 뒤 저장소에서 실행합니다.
 
 ```powershell
 npm ci
@@ -29,10 +41,7 @@ npm run desktop:build
 .\dist\desktop\Runes.exe examples\aftertone
 ```
 
-1. **Flow map**에서 `preview` 기능을 선택합니다. `startPreview`에서 `playTone`으로 이어지는 화살표를 누르면 호출이 일어나는 코드가 보입니다.
-2. 내 프로젝트 폴더를 열고 **File → Install agent skill**을 선택합니다. 실행 파일 하나에 Rust 뷰어, 분석기와 Node.js 런타임, `$runes-markers` 스킬이 들어 있습니다.
-3. 같은 프로젝트에서 Codex 대화를 열고 설치된 훅을 한 번 검토합니다. 에이전트에게 `$runes-markers`로 기능의 시작점과 거기서 호출하는 함수에 마커를 달아 달라고 요청합니다.
-4. Runes로 돌아와 **New proposal**을 누르고 원하는 변경을 추가해 저장합니다. 저장한 제안을 열어 **Send to Codex**를 누릅니다. 대화 후보가 여러 개면 직접 고를 수 있습니다. 작업 중인 대화는 현재 턴이 끝난 뒤 제안을 받습니다. 자동 인계에는 `queue`를 지원하는 로컬 Codex CLI가 필요합니다. [데스크톱과 인계 사용법](docs/workspace.md#send-a-proposal-to-codex)
+</details>
 
 **터미널에서 살펴보기.** Node.js 22 이상을 설치한 뒤 저장소에서 다음 명령을 실행하면, 같은 예제의 연결과 근거가 되는 코드 위치를 볼 수 있습니다.
 
