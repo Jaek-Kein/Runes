@@ -3,7 +3,7 @@ use sha2::{Digest, Sha256};
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -24,12 +24,20 @@ macro_rules! asset {
     };
 }
 
+const NOTICES: Asset = asset!("THIRD-PARTY-NOTICES.txt");
 const ASSETS: [Asset; 3] = [
     asset!("node.exe"),
     asset!("bridge.cjs"),
-    asset!("THIRD-PARTY-NOTICES.txt"),
+    NOTICES,
 ];
 static TEMPORARY: AtomicU64 = AtomicU64::new(0);
+
+pub fn print_licenses() -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    writeln!(out, "{}\n", crate::PROJECT_LICENSE.trim_end())?;
+    io::copy(&mut GzDecoder::new(NOTICES.compressed), &mut out)?;
+    out.flush()
+}
 
 fn digest(file: &Path) -> io::Result<String> {
     let mut reader = File::open(file)?;

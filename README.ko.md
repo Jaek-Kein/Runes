@@ -78,7 +78,11 @@ Rust 뷰어는 프로젝트 파일이 바뀌면 지도를 갱신합니다. 소�
 
 ## 프로젝트 현황과 문서
 
-Runes는 실험 단계입니다. 로컬 작업공간에는 **V1** 마커, **V2** 흐름 시각화, **V3** 그래프에서 변경 제안, **V4** 같은 체크아웃의 에이전트에게 인계하고 결과를 검토하는 기능이 구현돼 있습니다. 프로젝트 라이선스는 아직 정해지지 않았습니다.
+버그 제보, 문서 수정, 코드 기여를 환영합니다. 개발 환경을 준비하는 방법과 테스트·풀 리퀘스트 절차는 [기여 가이드](CONTRIBUTING.ko.md)에 정리했습니다.
+
+Runes는 실험 단계입니다. 로컬 작업공간에는 **V1** 마커, **V2** 흐름 시각화, **V3** 그래프에서 변경 제안, **V4** 같은 체크아웃의 에이전트에게 인계하고 결과를 검토하는 기능이 구현돼 있습니다.
+
+Runes 코드와 에이전트 스킬은 MIT 라이선스로 배포합니다. 외부 구성 요소에는 각 프로젝트의 라이선스가 적용됩니다. [MIT 라이선스](LICENSE) · [데스크톱 배포본의 라이선스 고지](docs/workspace.md#license-notices)
 
 - [마커와 CLI 사용법](docs/marker-system.md) · [마커 명세](.agents/skills/runes-markers/references/marker-spec.md) · [에이전트 스킬](.agents/skills/runes-markers/SKILL.md)
 - [작업공간과 제안·검토](docs/workspace.md) · [전체 로드맵과 릴리스 준비 항목](docs/roadmap.md)

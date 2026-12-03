@@ -78,7 +78,11 @@ The Rust viewer watches the checkout and refreshes the map as files change. Sour
 
 ## Project status and guides
 
-Runes is experimental. The local workspace covers **V1** markers, **V2** flow visualization, **V3** visual proposals and **V4** agent handoff and review in a shared checkout. A project license has yet to be selected.
+Bug reports, documentation fixes, and code contributions are welcome. See the [contributing guide](CONTRIBUTING.md) for local setup, tests, and pull requests.
+
+Runes is experimental. The local workspace covers **V1** markers, **V2** flow visualization, **V3** visual proposals and **V4** agent handoff and review in a shared checkout.
+
+Runes code and the agent skill are available under the MIT License. Third-party components retain their upstream licenses. [MIT License](LICENSE) · [Desktop license notices](docs/workspace.md#license-notices)
 
 - [Marker guide and CLI](docs/marker-system.md) · [Marker specification](.agents/skills/runes-markers/references/marker-spec.md) · [Agent skill](.agents/skills/runes-markers/SKILL.md)
 - [Workspace, proposals and review](docs/workspace.md) · [Implementation roadmap and release decisions (Korean)](docs/roadmap.md)

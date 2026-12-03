@@ -38,7 +38,20 @@ fn stage_files(dir: &Path) -> io::Result<()> {
         fs::create_dir_all(file.parent().expect("skill file parent"))?;
         fs::write(file, bytes)?;
     }
-    Ok(())
+    fs::write(dir.join("LICENSE"), crate::PROJECT_LICENSE)
+}
+
+// Only called after the other installed files match a known release.
+fn install_missing_license(target: &Path, stamp: &str) -> io::Result<bool> {
+    let file = target.join("LICENSE");
+    match fs::symlink_metadata(&file) {
+        Ok(_) => Ok(released_text(&file).is_some_and(|text| text == crate::PROJECT_LICENSE.replace("\r\n", "\n"))),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            crate::codex_hooks::publish(&file, crate::PROJECT_LICENSE.as_bytes(), stamp)?;
+            Ok(true)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 fn install_files(target: &Path, cache: &Path, force: bool, stamp: &str) -> Result<Option<PathBuf>, String> {
@@ -53,11 +66,14 @@ fn install_files(target: &Path, cache: &Path, force: bool, stamp: &str) -> Resul
     }) {
         let skill = target.join("SKILL.md");
         if let Some(text) = released_text(&skill) {
-            if text == FILES[0].1.replace("\r\n", "\n") { return Ok(None); }
+            let current = text == FILES[0].1.replace("\r\n", "\n");
             // Match the release hash after normalizing checkout line endings.
             const PREVIOUS: &str = "427706d782677fbfde40a9cbe21fa3ec0df542d5cee194bc0bef0edbe5d556c4";
-            if format!("{:x}", Sha256::digest(text)) == PREVIOUS {
-                crate::codex_hooks::publish(&skill, FILES[0].1.as_bytes(), stamp).map_err(|e| e.to_string())?;
+            if (current || format!("{:x}", Sha256::digest(text)) == PREVIOUS)
+                && install_missing_license(target, stamp).map_err(|e| format!("Cannot check or install the skill license: {e}"))? {
+                if !current {
+                    crate::codex_hooks::publish(&skill, FILES[0].1.as_bytes(), stamp).map_err(|e| e.to_string())?;
+                }
                 return Ok(None);
             }
         }

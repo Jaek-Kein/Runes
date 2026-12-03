@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Semantic markers for agent-assisted web development",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22"

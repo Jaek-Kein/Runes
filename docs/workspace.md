@@ -31,6 +31,12 @@ npm run test:desktop
 .\dist\desktop\Runes.exe examples\login
 ```
 
+### License notices
+
+The MIT License covers Runes code and its agent skill. If you copy the skill directory into another project by hand, copy the repository’s root `LICENSE` into `.agents/skills/runes-markers/` alongside `SKILL.md`. [MIT License](../LICENSE)
+
+From the folder containing the Windows executable, run `.\Runes.exe licenses | Out-Host` in PowerShell to read the Runes license and the upstream notices for Node.js, TypeScript and esbuild. The runtime cache also contains those upstream notices in `THIRD-PARTY-NOTICES.txt`.
+
 ### Desktop build measurements
 
 On Windows 11 x64 with an i9-12900H, we measured the proposal-handoff build against the two-file login fixture (six nodes and five edges). Across ten paired launches, median time from process start to the first complete workspace response was 2.98 s with a new Runes runtime cache and 0.51 s on the second launch. The 95th percentiles were 3.91 s and 0.61 s. On a warm backend, 100 sequential loopback reads including JSON decoding took 0.45 ms at the median and 0.66 ms at the 95th percentile. Window creation, WebView rendering and Codex handoff latency are outside this measurement.

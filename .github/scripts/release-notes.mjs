@@ -164,7 +164,8 @@ async function main() {
   const history = baseline
     ? '[Full comparison from ' + baseline.tag + '](' + baseUrl + '/compare/' + encodeURIComponent(baseline.tag) + '...' + head + ')'
     : '[Full commit history](' + baseUrl + '/commits/' + head + ')';
-  out.push(history + ' · [Release commit ' + head.slice(0, 8) + '](' + baseUrl + '/commit/' + head + ')', '');
+  const license = '[Project license](' + baseUrl + '/blob/' + head + '/LICENSE)';
+  out.push(history + ' · [Release commit ' + head.slice(0, 8) + '](' + baseUrl + '/commit/' + head + ') · ' + license, '');
   await writeFile(destination, out.join('\n'), 'utf8');
   console.log('Generated release notes for ' + head.slice(0, 8) + (baseline ? ' since ' + baseline.tag : ' from the initial commit') + '.');
 }

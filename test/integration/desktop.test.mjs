@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { exec, execFile, spawn } from 'node:child_process';
-import { copyFile, mkdir, readdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, realpath, symlink, unlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -76,8 +76,16 @@ test('the distributed EXE alone opens a project and completes an agent handoff',
   const env = await isolatedEnvironment(scratch, openedRoot);
   const options = { cwd: folder, env, windowsHide: true };
   const invoke = async (...args) => (await run(portable, args, options)).stdout;
-  assert.match(await invoke('--help'), /skill/);
+  const help = await invoke('--help');
+  assert.match(help, /skill/);
+  assert.match(help, /Runes\.exe licenses/);
+  const normalized = input => input.replaceAll('\r\n', '\n');
+  const license = normalized(await readFile(new URL('../../LICENSE', import.meta.url), 'utf8'));
+  const notices = normalized(await readFile(new URL('../../desktop/bundle/THIRD-PARTY-NOTICES.txt', import.meta.url), 'utf8'));
+  assert.equal(normalized(await invoke('licenses')), license.trimEnd() + '\n\n' + notices);
+  assert.deepEqual(await readdir(env.LOCALAPPDATA), [], 'License output does not need an extracted runtime.');
   const skillDir = path.join(root, '.agents/skills/runes-markers');
+  const skillLicense = path.join(skillDir, 'LICENSE');
   const config = 'desktop scope.json';
   await writeFile(path.join(root, config), '{"version":1,"include":["src"]}');
   const hooksFile = path.join(root, '.codex', 'hooks.json');
@@ -85,9 +93,9 @@ test('the distributed EXE alone opens a project and completes an agent handoff',
   await mkdir(path.dirname(hooksFile));
   await writeFile(hooksFile, JSON.stringify({ hooks: { SessionStart: [{ hooks: [existingHook] }] } }));
   await invoke('skill', 'install', root, '--config', config);
+  assert.equal(normalized(await readFile(skillLicense, 'utf8')), license);
   for (const file of ['SKILL.md','references/marker-spec.md','references/workflows.md','agents/openai.yaml']) {
     const original = new URL('../../.agents/skills/runes-markers/' + file, import.meta.url);
-    const normalized = input => input.replaceAll('\r\n', '\n');
     assert.equal(normalized(await readFile(path.join(skillDir, file), 'utf8')), normalized(await readFile(original, 'utf8')));
   }
   const installed = JSON.parse(await readFile(path.join(root, '.runes/desktop.json'), 'utf8'));
@@ -95,13 +103,24 @@ test('the distributed EXE alone opens a project and completes an agent handoff',
   assert.equal(path.basename(installed.exe), 'Runes.exe');
   assert.equal((await run(installed.exe, ['validate', root, '--config', installed.config, '--strict'], options)).stderr, '');
   assert.equal(JSON.parse(await invoke('graph', root, '--config', config)).nodes[0].id, 'app.start');
+  // Simulate an unmodified installation from before LICENSE was bundled.
+  await unlink(skillLicense);
+  await writeFile(path.join(skillDir, 'local-notes.md'), 'Keep these notes.');
   await invoke('skill', 'install', root, '--config', config);
+  assert.equal(normalized(await readFile(skillLicense, 'utf8')), license);
+  assert.equal(await readFile(path.join(skillDir, 'local-notes.md'), 'utf8'), 'Keep these notes.');
+  assert.ok(!(await readdir(path.join(root, '.runes'))).some(n => n.startsWith('skill-backup-')));
+  await writeFile(skillLicense, 'Project-specific license notice.');
+  await assert.rejects(invoke('skill', 'install', root), /different runes-markers/);
+  assert.equal(await readFile(skillLicense, 'utf8'), 'Project-specific license notice.');
   await writeFile(path.join(skillDir, 'SKILL.md'), 'Customized by the project.');
   await assert.rejects(invoke('skill', 'install', root), /different runes-markers/);
   assert.equal(await readFile(path.join(skillDir, 'SKILL.md'), 'utf8'), 'Customized by the project.');
   await invoke('skill', 'install', root, '--force', '--config', config);
   const backup = (await readdir(path.join(root, '.runes'))).find(name => name.startsWith('skill-backup-'));
   assert.equal(await readFile(path.join(root, '.runes', backup, 'SKILL.md'), 'utf8'), 'Customized by the project.');
+  assert.equal(await readFile(path.join(root, '.runes', backup, 'LICENSE'), 'utf8'), 'Project-specific license notice.');
+  assert.equal(normalized(await readFile(skillLicense, 'utf8')), license);
   const agent = async (action, id) => JSON.parse((await run(portable, ['proposal', action, ...(id ? [id] : []), root], options)).stdout);
   assert.deepEqual(await agent('list'), []);
   const host = spawn(portable, ['--workspace-child', openedRoot, '--config', config], { ...options, stdio: ['pipe', 'pipe', 'pipe'] });

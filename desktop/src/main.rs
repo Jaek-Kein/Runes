@@ -8,6 +8,8 @@ mod skill;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+const PROJECT_LICENSE: &str = include_str!("../../LICENSE");
+
 #[cfg(windows)]
 fn attach_cli_console() {
     #[link(name = "kernel32")]
@@ -63,6 +65,7 @@ const HELP: &str = "Runes — desktop workspace and agent CLI
   Runes.exe skill install <project-folder> [--config <path>] [--force]
   Runes.exe scan|validate|graph [project-folder] [options]
   Runes.exe proposal list|show|claim|submit|verify [arguments]
+  Runes.exe licenses
   Runes.exe --version";
 
 fn project_args(args: &[OsString]) -> Result<(Option<PathBuf>, Option<PathBuf>), String> {
@@ -96,6 +99,7 @@ fn run(args: Vec<OsString>) -> Result<i32, String> {
                 | "--version"
                 | "-V"
                 | "skill"
+                | "licenses"
                 | "scan"
                 | "validate"
                 | "graph"
@@ -120,6 +124,13 @@ fn run(args: Vec<OsString>) -> Result<i32, String> {
             Ok(0)
         }
         Some("skill") => skill::run(args.into_iter().skip(1).collect()),
+        Some("licenses") => {
+            if args.len() != 1 {
+                return Err("Usage: Runes.exe licenses".into());
+            }
+            runtime::print_licenses().map_err(|e| format!("Cannot print licenses: {e}"))?;
+            Ok(0)
+        }
         Some("scan" | "validate" | "graph" | "proposal") => runtime::cli(args),
         Some("--workspace-child") => {
             let (root, config) = project_args(&args[1..])?;

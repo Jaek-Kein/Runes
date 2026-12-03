@@ -3,6 +3,7 @@ name = "runes-viewer"
 version = "0.1.0"
 edition = "2021"
 publish = false
+license = "MIT"
 description = "Local workspace server for the Runes flow visualizer"
 
 [dependencies]
