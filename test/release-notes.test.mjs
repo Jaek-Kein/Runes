@@ -59,15 +59,31 @@ test('summarizes a PR merge once, links squash PRs, and keeps untrusted titles i
   git('switch', '-q', 'main'); commit('Update guides (#16)');
   git('merge', '-q', '--no-ff', 'topic', '-m', 'Merge pull request #21 from example/topic', '-m', 'feat: Publish waveform previews');
   const merge = git('rev-parse', 'HEAD');
+  commit('1. Adjust the playback label');
   const head = commit('fix: [fake](https://example.invalid) ' + String.fromCharCode(96) + ' @team <img> \u202e');
   const body = notes(head, ['v1.0.0+build.1']);
   assert.ok(body.includes('Publish waveform previews ([#21](' + url + '/pull/21)'));
   assert.ok(body.includes(url + '/commit/' + merge));
   assert.ok(body.includes('Update guides ([#16](' + url + '/pull/16)'));
+  assert.ok(body.includes('- ` 1. Adjust the playback label ` (['));
   assert.ok(!body.includes('branch implementation detail')); assert.ok(!body.includes('\u202e')); assert.ok(!body.includes('/commit/' + base));
   const hostile = body.split('\n').find(line => line.includes('example.invalid'));
   assert.ok(hostile.startsWith('- ' + String.fromCharCode(96).repeat(2) + ' '));
   assert.ok(hostile.includes(' ' + String.fromCharCode(96).repeat(2) + ' (['));
+});
+
+test('prefers first-parent ties but can select a closer published release through a merge', async t => {
+  const { git, commit, notes } = await repository(t);
+  const base = commit('initial'); git('branch', 'feature', base);
+  const main = commit('main release'); git('tag', 'v1.0.0+build.1');
+  git('switch', '-q', 'feature'); commit('feature release'); git('tag', 'v1.0.0+build.9');
+  git('switch', '-q', 'main'); git('merge', '-q', '--no-ff', 'feature', '-m', 'Merge feature');
+  const tags = ['v1.0.0+build.9', 'v1.0.0+build.1'];
+  assert.ok(notes(git('rev-parse', 'HEAD'), tags).includes('/compare/v1.0.0%2Bbuild.1...'));
+  git('switch', '-qc', 'other-main', main);
+  commit('later on main');
+  git('merge', '-q', '--no-ff', 'feature', '-m', 'Merge feature later');
+  assert.ok(notes(git('rev-parse', 'HEAD'), tags).includes('/compare/v1.0.0%2Bbuild.9...'));
 });
 
 test('caps large first releases while retaining complete history and meaningful single-group headings', async t => {

@@ -95,7 +95,7 @@ function clean(value) {
 function markdownText(value) {
   // Keep ordinary prose readable. For subjects with markup, mentions or links, a
   // fenced inline code span disables GitHub Markdown and mention autolinking.
-  if (!/[\\@#*_~\x60<>&|\[\]]|:\/\/|\bwww\.|^[-+=!]/i.test(value)) return value;
+  if (!/[\\@#*_~\x60<>&|\[\]]|:\/\/|\bwww\.|^[-+=!]|^\d+[.)]\s/i.test(value)) return value;
   const ticks = String.fromCharCode(96);
   const fence = ticks.repeat(1 + Math.max(0, ...Array.from(value.matchAll(/\x60+/g), m => m[0].length)));
   return fence + ' ' + value + ' ' + fence;
