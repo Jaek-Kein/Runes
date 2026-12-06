@@ -1,0 +1,120 @@
+import { readFileSync } from 'node:fs';
+import { readFile, realpath } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
+import { z } from 'zod';
+import { buildGraph } from '../../src/graph.ts';
+import { analyzeProject } from '../../src/project.ts';
+import { createProposal, listProposals, updateProposal } from '../../src/proposals.ts';
+import { projectSessions, sendProposal } from '../../src/handoff.ts';
+
+const uri = 'ui://runes/workspace-v1.html';
+const directory = path.dirname(path.resolve(process.argv[1]));
+const manifest = JSON.parse(readFileSync(path.join(directory, '../../../plugin.json'), 'utf8'));
+const logo = readFileSync(path.join(directory, '../../../assets/icon.png')).toString('base64');
+const icons = [{ src: 'data:image/png;base64,' + logo, mimeType: 'image/png' }];
+const server = new McpServer({ name: 'runes', title: 'Runes', version: manifest.version, icons });
+const viewOnly = { readOnlyHint: true, openWorldHint: false };
+const appOnly = { ui: { visibility: ['app'] } };
+const project = { projectRoot: z.string().min(1), config: z.string().min(1).optional() };
+const result = (data, message) => ({
+  content: message ? [{ type: 'text', text: message }] : [],
+  _meta: { 'runes/data': data },
+});
+
+async function scope({ projectRoot, config }) {
+  if (!path.isAbsolute(projectRoot)) throw new Error('Enter an absolute local project folder.');
+  const root = await realpath(projectRoot);
+  const filename = config ?? 'runes.config.json';
+  if (path.isAbsolute(filename)) throw new Error('Config paths must be relative to the project.');
+  const file = await realpath(path.resolve(root, filename)).catch(error => {
+    if (!config && error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (file) {
+    const relative = path.relative(root, file);
+    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
+      throw new Error('Choose a config inside the project folder.');
+  }
+  return { root, options: config ? { config } : {} };
+}
+
+registerAppResource(server, 'Runes workspace', uri, {}, async () => ({
+  contents: [{
+    uri, mimeType: RESOURCE_MIME_TYPE, text: await readFile(path.join(directory, 'sidebar.html'), 'utf8'),
+    _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] } } },
+  }],
+}));
+
+registerAppTool(server, 'open_map', {
+  title: 'Runes', icons, description: 'Open the Runes app to inspect the local project flow map, source and proposals.',
+  inputSchema: { ...project, projectRoot: project.projectRoot.optional() },
+  annotations: viewOnly,
+  _meta: {
+    ui: { resourceUri: uri },
+    'openai/ui': { entrypoints: [{ type: 'global' }, { type: 'thread' }] },
+  },
+}, async ({ projectRoot, config }) => {
+  const folders = [];
+  if (!projectRoot && server.server.getClientCapabilities()?.roots) {
+    const roots = await server.server.listRoots(undefined, { timeout: 2000 }).catch(() => null);
+    for (const item of roots?.roots ?? []) {
+      if (item.uri.startsWith('file:')) folders.push(fileURLToPath(item.uri));
+    }
+  }
+  return result({ projectRoot, config, folders }, 'Runes');
+});
+
+server.registerTool('read_workspace', {
+  description: 'Read the local flow graph and verified proposal states.', inputSchema: project, annotations: viewOnly, _meta: appOnly,
+}, async input => {
+  const { root, options } = await scope(input);
+  const graph = await buildGraph(root, options);
+  return result({ project: path.basename(root), graph, proposals: await listProposals(root, graph) });
+});
+
+server.registerTool('read_source', {
+  description: 'Read a source file included by the Runes scanner.', inputSchema: { ...project, file: z.string() },
+  annotations: viewOnly, _meta: appOnly,
+}, async input => {
+  const { root, options } = await scope(input);
+  let content;
+  await analyzeProject(root, options, (name, text) => { if (name === input.file) content = text; });
+  if (content === undefined) throw new Error('Choose a source file in this graph.');
+  return result({ file: input.file, content });
+});
+
+server.registerTool('list_project_chats', {
+  description: 'List candidate Codex chats for a proposal handoff.', inputSchema: project, annotations: viewOnly, _meta: appOnly,
+}, async input => {
+  const { root } = await scope(input);
+  return result(await projectSessions(root));
+});
+
+server.registerTool('change_proposal', {
+  description: 'Create or review a Runes proposal in the selected project.',
+  inputSchema: { ...project, id: z.string().optional(), payload: z.record(z.string(), z.unknown()) },
+  annotations: { readOnlyHint: false, openWorldHint: false }, _meta: appOnly,
+}, async input => {
+  const { root, options } = await scope(input);
+  const graph = await buildGraph(root, options);
+  return result(input.id ? await updateProposal(root, input.id, input.payload, graph)
+    : await createProposal(root, input.payload, graph));
+});
+
+server.registerTool('send_proposal', {
+  description: 'Send a proposal to the Codex chat selected by the user.',
+  inputSchema: { ...project, id: z.string(), threadId: z.string() },
+  annotations: { readOnlyHint: false, openWorldHint: true }, _meta: appOnly,
+}, async input => {
+  const { root, options } = await scope(input);
+  return result(await sendProposal(root, input.id, { threadId: input.threadId }, await buildGraph(root, options), options));
+});
+
+server.connect(new StdioServerTransport()).catch(error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

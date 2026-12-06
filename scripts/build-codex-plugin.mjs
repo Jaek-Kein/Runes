@@ -1,4 +1,4 @@
-import { access, cp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +35,19 @@ const bundle = await build({
   legalComments: 'inline',
   write: false,
 });
+const [server, widget, html, css, picker, pickerCss] = await Promise.all([
+  build({ absWorkingDir: root, entryPoints: ['codex-plugin/sidebar/server.mjs'], platform: 'node', target: 'node22',
+    format: 'cjs', external: ['typescript'], bundle: true, write: false, legalComments: 'inline' }),
+  build({ absWorkingDir: root, entryPoints: ['codex-plugin/sidebar/widget.mjs'], platform: 'browser',
+    target: 'es2022', format: 'iife', bundle: true, write: false, minify: true, legalComments: 'inline' }),
+  ...['web/index.html', 'web/workspace.css', 'codex-plugin/sidebar/project-picker.html', 'codex-plugin/sidebar/widget.css']
+    .map(file => readFile(path.join(root, file), 'utf8')),
+]);
+const appDocument = html
+  .replace('<link rel="stylesheet" href="/workspace.css" />', () => '<style>' + css + '\n' + pickerCss + '</style>')
+  .replace('<script type="module" src="/app.js"></script>', '')
+  .replace('<main>', () => picker + '\n<main hidden>')
+  .replace('</body>', () => '<script>' + widget.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script></body>');
 await mkdir(path.dirname(marketplace), { recursive: true });
 if (await realpath(path.dirname(marketplace)) !== path.join(await realpath(root), 'dist')) {
   throw new Error('The plugin output must be inside the checkout’s dist directory.');
@@ -48,12 +61,15 @@ await Promise.all([
   cp(viewer, path.join(scripts, 'bin', viewerName)),
   cp(path.join(typescript, 'package.json'), path.join(scripts, 'node_modules', 'typescript', 'package.json')),
   cp(require.resolve('typescript'), path.join(scripts, 'node_modules', 'typescript', 'lib', 'typescript.js')),
-  cp(path.join(root, 'codex-plugin', 'plugin.json'), path.join(plugin, '.codex-plugin', 'plugin.json')),
+  cp(path.join(root, 'codex-plugin', 'plugin.json'), path.join(plugin, 'plugin.json')),
+  cp(path.join(root, 'codex-plugin', 'mcp.json'), path.join(plugin, 'mcp.json')),
   cp(path.join(root, 'desktop', 'icons', 'icon.png'), path.join(plugin, 'assets', 'icon.png')),
   cp(path.join(root, 'LICENSE'), path.join(plugin, 'LICENSE')),
   cp(path.join(typescript, 'LICENSE.txt'), path.join(plugin, 'licenses', 'typescript-LICENSE.txt')),
   cp(path.join(typescript, 'ThirdPartyNoticeText.txt'), path.join(plugin, 'licenses', 'typescript-NOTICES.txt')),
   writeFile(path.join(scripts, 'package.json'), '{"type":"module"}\n'),
+  writeFile(path.join(scripts, 'sidebar.cjs'), server.outputFiles[0].contents),
+  writeFile(path.join(scripts, 'sidebar.html'), appDocument),
   ...bundle.outputFiles.map(file => writeFile(file.path, file.contents)),
 ]);
 await cp(path.join(root, 'codex-plugin', 'marketplace.json'), path.join(marketplace, '.agents', 'plugins', 'marketplace.json'));

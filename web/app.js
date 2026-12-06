@@ -1,6 +1,6 @@
 import { createGraphView, edgeKey, scopedGraph } from './graph.js';
 import { proposalComposer, renderProposals } from './proposals.js';
-import { api, button, el } from './ui.js';
+import { api, button, el, isAppWorkspace } from './ui.js';
 import { createCodexHandoff, workspaceSelection } from './codex.js';
 
 const $ = (id) => document.getElementById(id);
@@ -469,22 +469,40 @@ document.addEventListener('keydown', (e) => {
 $('zoom-in').addEventListener('click', () => graphView.zoom(1.25));
 $('zoom-out').addEventListener('click', () => graphView.zoom(0.8));
 $('fit').addEventListener('click', graphView.fit);
-void refresh();
-const events = new EventSource('/api/events');
-events.addEventListener('open', () => {
-  connection('Live sync', true);
-  void refresh();
-});
-events.addEventListener('update', () => {
-  connection('Live sync', true);
-  void refresh();
-});
-events.addEventListener('problem', (event) => {
-  connection('Sync issue');
-  try {
-    reportError(JSON.parse(event.data).message);
-  } catch {
-    reportError('The project scan failed.');
+// Each app entrypoint owns its project selection and refreshes through the host.
+export function showAppProject(next, changed) {
+  if (changed) {
+    workspace = codex = selection = proposalId = previewId = undefined;
+    notes.clear();
+    stopConnecting();
+    activeView = 'flow';
+    $('search').value = '';
+    $('feature').value = '';
   }
-});
-events.addEventListener('error', () => connection('Reconnecting'));
+  reportError();
+  connection('Codex', true);
+  updateWorkspace(next);
+}
+
+function watchBrowserProject() {
+  void refresh();
+  const events = new EventSource('/api/events');
+  events.addEventListener('open', () => {
+    connection('Live sync', true);
+    void refresh();
+  });
+  events.addEventListener('update', () => {
+    connection('Live sync', true);
+    void refresh();
+  });
+  events.addEventListener('problem', (event) => {
+    connection('Sync issue');
+    try {
+      reportError(JSON.parse(event.data).message);
+    } catch {
+      reportError('The project scan failed.');
+    }
+  });
+  events.addEventListener('error', () => connection('Reconnecting'));
+}
+if (!isAppWorkspace()) watchBrowserProject();

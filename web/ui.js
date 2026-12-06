@@ -10,7 +10,15 @@ export function button(label, callback, className = 'quiet') {
   item.addEventListener('click', callback);
   return item;
 }
+let appTransport;
+export function useAppTransport(request) {
+  appTransport = request;
+}
+export function isAppWorkspace() {
+  return Boolean(appTransport);
+}
 export async function api(route, payload) {
+  if (appTransport) return appTransport(route, payload);
   const options =
     payload === undefined
       ? {}

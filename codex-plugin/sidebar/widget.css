@@ -1,0 +1,10 @@
+#project-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px clamp(14px, 3vw, 32px);
+}
+#project-picker label { font-weight: 600; }
+#project-picker input { flex: 1 1 220px; min-width: 0; }
+#project-picker output:not(:empty) { flex-basis: 100%; overflow-wrap: anywhere; }

@@ -56,7 +56,7 @@ node dist/cli.js graph examples/aftertone --feature preview --format text
 
 ## Codex에서 로컬 플러그인 써보기
 
-Codex에서 **Runes 흐름 지도 열기** 스킬을 선택하거나 “Runes 지도를 오른쪽에 열어줘”라고 요청하세요. 현재 프로젝트의 실시간 지도에서 호출 근거와 변경 제안을 살펴보며 같은 대화에서 작업을 이어갈 수 있습니다.
+Codex 데스크톱의 사이드바에서 **Runes**를 선택하거나 대화의 앱 탭으로 **Runes**를 여세요. 앱의 **프로젝트 폴더**에 로컬 경로를 입력하면 흐름 지도, 소스, 변경 제안을 볼 수 있습니다. 프로젝트 파일을 수정한 후에는 **열기 / 새로고침**을 누르세요. [Runes 앱 열기](codex://plugins/runes@runes-local/app/open_map)
 
 플러그인을 직접 패키징하려면 Node.js 22 이상, Rust, Cargo, 시스템 링커가 필요합니다. 아래 명령을 저장소에서 실행하세요. 패키지에는 빌드한 OS와 아키텍처용 뷰어가 들어갑니다. 설치한 쪽에는 Node.js 22 이상이 필요합니다.
 

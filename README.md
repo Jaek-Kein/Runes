@@ -56,7 +56,7 @@ For the interactive browser workspace, install stable Rust, Cargo and a native l
 
 ## Try the local Codex plugin
 
-Select the Runes `open-map` skill in Codex desktop or ask “Open the Runes flow map beside this chat.” The live viewer shows source evidence and proposals while you continue working in the conversation.
+Choose **Runes** in the Codex desktop sidebar or add **Runes** as a conversation app tab. Enter a local project folder to explore the flow map, source, and proposals. Use the folder form to refresh after editing project files. [Open the Runes app](codex://plugins/runes@runes-local/app/open_map)
 
 To package the local plugin, use Node.js 22+, Rust, Cargo, and a native linker. Run these commands from the checkout with a Codex CLI that supports `codex plugin`. The package includes a viewer for the build machine's OS and architecture. The installed plugin requires Node.js 22+.
 
