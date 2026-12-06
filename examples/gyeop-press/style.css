@@ -1,0 +1,80 @@
+:root {
+  color-scheme: light;
+  --ink: #20221e;
+  --line: #d6d7d0;
+  --paper: #f9f9f6;
+  font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 1400px; padding: 0 clamp(20px, 5.6vw, 84px); }
+.masthead, footer { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.masthead { min-height: 82px; border-bottom: 1px solid var(--line); }
+.wordmark { display: inline-flex; align-items: center; gap: 12px; font: 750 1.55rem/1 Arial, sans-serif; letter-spacing: -.065em; }
+.press-mark { width: 29px; height: 24px; background: linear-gradient(90deg, #354ce1 50%, #fa713d 50%); border-radius: 50%; transform: skewX(-20deg); }
+.masthead a { color: inherit; text-underline-offset: 4px; font-size: .875rem; }
+.studio {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  grid-template-areas: "intro proof" "controls proof";
+  grid-template-rows: 1fr 1fr;
+  gap: 30px clamp(32px, 5vw, 80px);
+  padding: clamp(32px, 4vw, 60px) 0;
+}
+.intro { grid-area: intro; align-self: end; }
+h1 { margin: 0; font-size: clamp(3rem, 5.15vw, 5rem); line-height: 1.13; letter-spacing: -.09em; }
+h1 span { color: #dc5931; }
+.intro p { margin: 20px 0 0; color: #50534c; font-size: clamp(1rem, 1.2vw, 1.125rem); line-height: 1.75; letter-spacing: -.035em; word-break: keep-all; }
+.proof {
+  grid-area: proof;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  min-height: 435px;
+  padding: clamp(28px, 3.6vw, 56px);
+  background-color: #e9eaf0;
+  background-image: radial-gradient(#c2c4d0 .8px, transparent .9px);
+  background-size: 8px 8px;
+  border: 1px solid #d4d5dd;
+  overflow: hidden;
+}
+canvas { display: block; width: min(82%, 365px); height: auto; background: #fff8e7; transform: rotate(-4deg); box-shadow: 1px 2px 2px #16192726, 7px 14px 23px #20202e33; }
+.controls { grid-area: controls; align-self: start; }
+fieldset { border: 0; margin: 0; padding: 0; }
+legend, footer h2 { font-size: .875rem; font-weight: 700; }
+legend { padding: 0 0 11px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 7px; }
+.swatches label { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 5px; cursor: pointer; font-size: .875rem; }
+.swatches label:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.swatches input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.swatches label:has(input:focus-visible), button:focus-visible, a:focus-visible { outline: 3px solid #3954ce; outline-offset: 3px; }
+.sample { width: 19px; height: 19px; border-radius: 50%; background: linear-gradient(120deg, var(--first) 50%, var(--second) 50%); }
+.cobalt { --first: #304cdb; --second: #ff783a; }
+.pine { --first: #007364; --second: #eac430; }
+.plum { --first: #743260; --second: #ff8997; }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 46px; padding: 0 23px; margin-top: 21px; border: 0; border-radius: 5px; background: var(--ink); color: white; cursor: pointer; font-family: inherit; font-weight: 700; font-size: .9375rem; }
+button:hover { background: #41463d; }
+.download-mark { line-height: .88; border-bottom: 1px solid currentColor; }
+output { display: block; min-height: 1.2em; margin-top: 7px; color: #50534c; font-size: .8125rem; }
+footer { border-top: 1px solid var(--line); padding: 23px 0 30px; }
+footer h2, dl, dd { margin: 0; }
+dl, dl div { display: flex; align-items: baseline; }
+dl { gap: clamp(15px, 3vw, 45px); }
+dl div { gap: 9px; }
+dt, dd { font-size: .8125rem; }
+dt { color: #5e635a; }
+dd { font-weight: 600; }
+@media (max-width: 800px) {
+  .studio { grid-template-columns: 1fr 1fr; column-gap: 22px; }
+  canvas { width: 94%; }
+}
+@media (max-width: 670px) {
+  .masthead { min-height: 65px; }
+  .studio { grid-template-columns: 1fr; grid-template-rows: auto; grid-template-areas: "intro" "proof" "controls"; gap: 25px; }
+  .intro p { margin-top: 14px; }
+  .proof { min-height: auto; padding: 30px; }
+  canvas { width: min(77%, 285px); }
+  footer { align-items: flex-start; flex-direction: column; gap: 14px; }
+  dl { flex-wrap: wrap; }
+}

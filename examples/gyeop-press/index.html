@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f9f9f6">
+  <title>Gyeop Press · 두 색으로 찍는 포스터</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="poster.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <span class="wordmark" lang="en"><span class="press-mark" aria-hidden="true"></span>Gyeop Press</span>
+    <a href="#specs">포스터 사양</a>
+  </header>
+  <main>
+    <section class="studio" aria-labelledby="headline">
+      <div class="intro">
+        <h1 id="headline">두 색으로<br>찍는 포스터<span>.</span></h1>
+        <p>두 잉크가 겹치는 곳에서 새로운 무늬가 생겨요.<br>색을 골라 나만의 포스터를 찍어 보세요.</p>
+      </div>
+      <figure class="proof" aria-label="포스터 미리보기">
+        <canvas id="poster" width="1200" height="1500" role="img" aria-label="겹친 꽃무늬 포스터">두 가지 잉크로 그린 꽃무늬 포스터</canvas>
+      </figure>
+      <form id="inks" class="controls">
+        <fieldset>
+          <legend>잉크 조합</legend>
+          <div class="swatches">
+            <label><input type="radio" name="ink" value="cobalt" checked><span class="sample cobalt"></span>코발트 · 귤</label>
+            <label><input type="radio" name="ink" value="pine"><span class="sample pine"></span>솔잎 · 유자</label>
+            <label><input type="radio" name="ink" value="plum"><span class="sample plum"></span>자두 · 장미</label>
+          </div>
+        </fieldset>
+        <button id="save" type="button"><span aria-hidden="true" class="download-mark">↓</span>PNG로 저장</button>
+        <output id="status" role="status"></output>
+      </form>
+    </section>
+    <footer id="specs" tabindex="-1">
+      <h2>포스터 사양</h2>
+      <dl>
+        <div><dt>해상도</dt><dd>1,200 × 1,500 px</dd></div>
+        <div><dt>화면비</dt><dd>4:5 세로형</dd></div>
+        <div><dt>파일 형식</dt><dd>PNG</dd></div>
+      </dl>
+    </footer>
+  </main>
+</body>
+</html>
