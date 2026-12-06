@@ -56,16 +56,19 @@ For the interactive browser workspace, install stable Rust, Cargo and a native l
 
 ## Try the local Codex plugin
 
-With Node.js 22+ and a Codex CLI that supports `codex plugin`, run these commands from this checkout. The build packages the marker skill and the analysis CLI together.
+Select the Runes `open-map` skill in Codex desktop or ask “Open the Runes flow map beside this chat.” The live viewer shows source evidence and proposals while you continue working in the conversation.
+
+To package the local plugin, use Node.js 22+, Rust, Cargo, and a native linker. Run these commands from the checkout with a Codex CLI that supports `codex plugin`. The package includes a viewer for the build machine's OS and architecture. The installed plugin requires Node.js 22+.
 
 ```sh
 npm ci
+npm run build:viewer
 npm run build:codex-plugin
 codex plugin marketplace add ./dist/codex-marketplace
 codex plugin add runes@runes-local
 ```
 
-Open a new Codex chat in `examples/aftertone`, select the Runes plugin, and ask “Which function does `startPreview` call to play audio? Show me the source line.” The plugin runs the bundled CLI with Node.js in the target project. Use the Runes viewer to draw and review proposals.
+For example, ask “Open the Runes map for `examples/gyeop-press`” in this checkout. Select an arrow between `renderPoster` and `drawPlate` to see the call site.
 
 ## What the graph knows
 

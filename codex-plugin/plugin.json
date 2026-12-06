@@ -1,16 +1,17 @@
 {
   "name": "runes",
-  "version": "0.1.0",
-  "description": "Trace marked JavaScript and TypeScript features to their source and verify Runes proposals.",
+  "version": "0.2.0",
+  "description": "Open a live flow map beside your Codex chat, trace marked JavaScript and TypeScript features, and verify Runes proposals.",
   "license": "MIT",
   "skills": "./skills/",
   "interface": {
     "displayName": "Runes",
-    "shortDescription": "Trace and validate marked JavaScript and TypeScript features",
+    "shortDescription": "Open a live flow map beside your chat and trace calls to source",
     "developerName": "Runes contributors",
     "category": "Developer Tools",
     "logo": "./assets/icon.png",
     "defaultPrompt": [
+      "현재 프로젝트의 Runes 흐름 지도를 오른쪽 패널에 열어줘",
       "Trace a marked feature in this project and show me the source lines for each call."
     ]
   }

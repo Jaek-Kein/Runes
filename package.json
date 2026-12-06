@@ -21,6 +21,7 @@
     "prepare:desktop": "node scripts/prepare-desktop.mjs",
     "build": "tsc -p tsconfig.json",
     "build:codex-plugin": "node scripts/build-codex-plugin.mjs",
+    "test:codex-plugin": "npm run build:codex-plugin && node --test test/integration/codex-plugin.test.mjs",
     "build:viewer": "cargo build --release --locked --manifest-path viewer/Cargo.toml",
     "desktop:build": "node scripts/build-desktop.mjs",
     "test:desktop": "node --test test/integration/desktop.test.mjs",

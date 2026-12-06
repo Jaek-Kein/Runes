@@ -1,0 +1,4 @@
+interface:
+  display_name: "Runes 흐름 지도 열기"
+  short_description: "현재 프로젝트의 흐름 지도를 Codex 오른쪽 패널에 엽니다"
+  default_prompt: "Use $open-map to open this project's Runes flow map beside this chat."

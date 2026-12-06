@@ -56,16 +56,19 @@ node dist/cli.js graph examples/aftertone --feature preview --format text
 
 ## Codex에서 로컬 플러그인 써보기
 
-Node.js 22 이상과 `codex plugin` 명령을 지원하는 Codex CLI를 설치한 뒤 이 저장소에서 실행합니다. 빌드하면 마커 스킬과 분석 CLI가 하나의 플러그인에 담깁니다.
+Codex에서 **Runes 흐름 지도 열기** 스킬을 선택하거나 “Runes 지도를 오른쪽에 열어줘”라고 요청하세요. 현재 프로젝트의 실시간 지도에서 호출 근거와 변경 제안을 살펴보며 같은 대화에서 작업을 이어갈 수 있습니다.
+
+플러그인을 직접 패키징하려면 Node.js 22 이상, Rust, Cargo, 시스템 링커가 필요합니다. 아래 명령을 저장소에서 실행하세요. 패키지에는 빌드한 OS와 아키텍처용 뷰어가 들어갑니다. 설치한 쪽에는 Node.js 22 이상이 필요합니다.
 
 ```sh
 npm ci
+npm run build:viewer
 npm run build:codex-plugin
 codex plugin marketplace add ./dist/codex-marketplace
 codex plugin add runes@runes-local
 ```
 
-`examples/aftertone`에서 새 Codex 대화를 열고 Runes 플러그인을 선택한 뒤 “`startPreview`가 소리를 재생할 때 호출하는 함수와 그 소스 줄을 보여줘”라고 요청해 보세요. 플러그인은 대상 프로젝트에서 Node.js로 분석 CLI를 실행합니다. 변경 제안을 그리거나 결과를 검토할 때는 Runes 뷰어를 사용합니다.
+예를 들어 이 저장소의 대화에서 “`examples/gyeop-press`의 Runes 지도를 열어줘”라고 요청하면 포스터 예제를 볼 수 있습니다. 지도에서 `renderPoster`와 `drawPlate` 사이의 화살표를 선택하면 호출한 줄이 표시됩니다.
 
 ## 지도에 표시되는 관계
 
