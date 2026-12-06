@@ -8,8 +8,7 @@ import { registerSession } from './codex-sessions.js';
 
 type Serve = (root: string | undefined, options: ScanOptions & { port?: number }) => Promise<number>;
 
-function usage(serve?: Serve) {
-  const executable = serve ? 'runes' : 'Runes.exe';
+function usage(executable: string, serve?: Serve) {
   return `Runes — semantic marker tools
 
 Usage: ${executable} <scan|validate|graph${serve ? '|serve' : ''}> [project-root] [options]
@@ -60,14 +59,14 @@ function renderGraph(graph: FlowGraph) {
 }
 
 // # £runCli.entry id=runes.command-line feature=markers,workspace
-export async function runCli(args: string[], serve?: Serve): Promise<number> {
-  const help = usage(serve);
+export async function runCli(args: string[], serve?: Serve, executable = serve ? 'runes' : 'Runes.exe'): Promise<number> {
+  const help = usage(executable, serve);
   if (args.length === 0 || args[0] === '--help' || args[0] === '-h') { process.stdout.write(help); return 0; }
   if (args.length === 1 && args[0] === '--version') { process.stdout.write('0.1.0\n'); return 0; }
   const command = args.shift();
   if (command === 'proposal') return (await import('./agent-cli.js')).runAgentCommand(args);
   if (command !== 'scan' && command !== 'validate' && command !== 'graph' && !(command === 'serve' && serve)) {
-    throw new Error(`Unknown command. Run ${serve ? 'runes' : 'Runes.exe'} --help.`);
+    throw new Error(`Unknown command. Run ${executable} --help.`);
   }
   let root: string | undefined;
   let format: string | undefined;

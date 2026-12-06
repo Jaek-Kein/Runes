@@ -1,0 +1,12 @@
+{
+  "name": "runes-local",
+  "interface": { "displayName": "Runes Local" },
+  "plugins": [
+    {
+      "name": "runes",
+      "source": { "source": "local", "path": "./plugins/runes" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}

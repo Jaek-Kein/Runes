@@ -54,6 +54,19 @@ node dist/cli.js graph examples/aftertone --feature preview --format text
 
 For the interactive browser workspace, install stable Rust, Cargo and a native linker. Run `npm run build:viewer`, then `node dist/cli.js serve examples/aftertone --port 0` and open the printed URL. [Browser viewer guide](docs/workspace.md#run-the-browser-viewer-from-a-checkout)
 
+## Try the local Codex plugin
+
+With Node.js 22+ and a Codex CLI that supports `codex plugin`, run these commands from this checkout. The build packages the marker skill and the analysis CLI together.
+
+```sh
+npm ci
+npm run build:codex-plugin
+codex plugin marketplace add ./dist/codex-marketplace
+codex plugin add runes@runes-local
+```
+
+Open a new Codex chat in `examples/aftertone`, select the Runes plugin, and ask “Which function does `startPreview` call to play audio? Show me the source line.” The plugin runs the bundled CLI with Node.js in the target project. Use the Runes viewer to draw and review proposals.
+
 ## What the graph knows
 
 Reading agent-generated code can feel like onboarding to the same project over and over. With Runes, a reviewer can start with “what happens when I press play?” and see just the calls involved. The coding agent maintains those waypoints alongside the feature.

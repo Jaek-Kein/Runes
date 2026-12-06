@@ -54,6 +54,19 @@ node dist/cli.js graph examples/aftertone --feature preview --format text
 
 브라우저에서 지도를 열려면 안정 버전 Rust, Cargo, 시스템 링커를 설치합니다. `npm run build:viewer`와 `node dist/cli.js serve examples/aftertone --port 0`을 차례로 실행하고 출력된 주소를 엽니다. [브라우저 뷰어 사용법](docs/workspace.md#run-the-browser-viewer-from-a-checkout)
 
+## Codex에서 로컬 플러그인 써보기
+
+Node.js 22 이상과 `codex plugin` 명령을 지원하는 Codex CLI를 설치한 뒤 이 저장소에서 실행합니다. 빌드하면 마커 스킬과 분석 CLI가 하나의 플러그인에 담깁니다.
+
+```sh
+npm ci
+npm run build:codex-plugin
+codex plugin marketplace add ./dist/codex-marketplace
+codex plugin add runes@runes-local
+```
+
+`examples/aftertone`에서 새 Codex 대화를 열고 Runes 플러그인을 선택한 뒤 “`startPreview`가 소리를 재생할 때 호출하는 함수와 그 소스 줄을 보여줘”라고 요청해 보세요. 플러그인은 대상 프로젝트에서 Node.js로 분석 CLI를 실행합니다. 변경 제안을 그리거나 결과를 검토할 때는 Runes 뷰어를 사용합니다.
+
 ## 지도에 표시되는 관계
 
 에이전트가 기능을 고칠 때마다 같은 프로젝트를 처음부터 다시 익히는 기분이 들 때가 있습니다. Runes에서는 “재생을 누르면 무슨 일이 일어나지?”라는 질문에서 시작해 거기에 관여하는 호출만 따라갈 수 있습니다. 코딩 에이전트는 기능을 수정하면서 코드에 붙은 마커도 함께 관리합니다.

@@ -1,0 +1,17 @@
+{
+  "name": "runes",
+  "version": "0.1.0",
+  "description": "Trace marked JavaScript and TypeScript features to their source and verify Runes proposals.",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Runes",
+    "shortDescription": "Trace and validate marked JavaScript and TypeScript features",
+    "developerName": "Runes contributors",
+    "category": "Developer Tools",
+    "logo": "./assets/icon.png",
+    "defaultPrompt": [
+      "Trace a marked feature in this project and show me the source lines for each call."
+    ]
+  }
+}

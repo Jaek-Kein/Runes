@@ -20,6 +20,7 @@
   "scripts": {
     "prepare:desktop": "node scripts/prepare-desktop.mjs",
     "build": "tsc -p tsconfig.json",
+    "build:codex-plugin": "node scripts/build-codex-plugin.mjs",
     "build:viewer": "cargo build --release --locked --manifest-path viewer/Cargo.toml",
     "desktop:build": "node scripts/build-desktop.mjs",
     "test:desktop": "node --test test/integration/desktop.test.mjs",

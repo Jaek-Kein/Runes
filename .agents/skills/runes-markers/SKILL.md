@@ -27,7 +27,14 @@ export async function submitOrder() {
 
 ## Validate the result
 
-The desktop installation records the location of the user's `Runes.exe` in the project's `.runes/desktop.json`, with an optional `config` shared with the viewer. Run that EXE directly from the target project. For example, in PowerShell:
+The Codex plugin ships `scripts/runes.cjs` alongside this skill's `SKILL.md`. When that file is present, resolve its absolute path from this installed skill and run it with Node.js 22+ from the target project. Use the same command prefix for proposal operations. If the handoff specifies a config, or the project's `.runes/desktop.json` records a viewer config, pass that path with `--config`.
+
+```sh
+node "<absolute skill directory>/scripts/runes.cjs" validate . --strict
+node "<absolute skill directory>/scripts/runes.cjs" graph . --format text
+```
+
+For a desktop-only installation, the project's `.runes/desktop.json` records the location of the installed `Runes.exe` and an optional `config` shared with the viewer. For example, in PowerShell:
 
 ```powershell
 $runesDesktop = Get-Content -Raw -LiteralPath .runes/desktop.json | ConvertFrom-Json
@@ -47,7 +54,7 @@ Report the affected feature/IDs, meaningful identity changes, and validation out
 
 ## Implement a workspace proposal
 
-When a Runes handoff arrives in this chat, run its `proposal show` command with the supplied project root and config. A queued proposal still needs an agent claim. If its history shows another agent has already claimed it or the developer has closed it, report that status before starting duplicate work. In a desktop project, `runes` in the steps below means the installed `Runes.exe`.
+When a Runes handoff arrives in this chat, run its `proposal show` command with the supplied project root and config. A queued proposal still needs an agent claim. If its history shows another agent has already claimed it or the developer has closed it, report that status before starting duplicate work. Use the CLI selected above wherever the steps below say `runes`.
 
 1. Run `runes proposal show <id> <root>`. Read the requested operations, referenced source ranges, history and current verification results.
 2. Claim an open proposal with `runes proposal claim <id> <root> --actor <name>`. Implement the requested behavior in the target repository, retaining existing explicit IDs and marking new boundaries identified in the proposal.
