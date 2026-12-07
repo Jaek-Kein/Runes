@@ -16,10 +16,17 @@
   </button>
 </div>
 <output id="canvas-notice" hidden></output>
-<form id="card-editor" hidden>
-  <label for="card-name">새 카드</label>
-  <input id="card-name" name="cardName" placeholder="카드 이름" maxlength="120" required autocomplete="off">
-  <button type="submit" class="primary">제안 저장</button>
-  <button type="button" data-cancel aria-label="새 카드 취소">취소</button>
-  <output role="alert" hidden></output>
+<form id="card-editor" aria-label="새 카드" hidden>
+  <input id="card-name" name="cardName" aria-label="카드 이름" placeholder="카드 이름" maxlength="120" required autocomplete="off">
+  <div class="edit-extras">
+    <div class="edit-actions">
+      <button type="submit" aria-label="제안 저장" title="제안 저장 (Enter)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-9"/></svg>
+      </button>
+      <button type="button" data-cancel aria-label="새 카드 취소" title="취소 (Esc)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
+      </button>
+    </div>
+    <output role="alert" hidden></output>
+  </div>
 </form>

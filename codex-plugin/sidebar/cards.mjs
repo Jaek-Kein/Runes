@@ -21,16 +21,24 @@ export function cardPlacements() {
   };
 }
 
-export function createCardEditor(canvas, { toWorld, toScreen, save }) {
+export function createCardEditor(canvas, { width, toWorld, toScreen, save }) {
   const form = document.getElementById('card-editor');
   const name = form.elements.cardName, submit = form.querySelector('[type=submit]');
   const cancel = form.querySelector('[data-cancel]'), error = form.querySelector('output');
+  const extras = form.querySelector('.edit-extras');
   let draft, saving = false;
   function position() {
     if (!draft) return;
-    const { x, y } = toScreen(draft.center);
+    const { x, y, scale } = toScreen(draft.center);
+    // Keep the title legible even when a large graph is fitted into a narrow panel.
+    const editWidth = Math.min(width * Math.max(1, scale), Math.max(1, canvas.clientWidth - 10));
+    form.style.width = editWidth + 'px';
+    form.style.setProperty('--edit-scale', editWidth / width);
     form.style.left = Math.max(5, Math.min(x - form.offsetWidth / 2, canvas.clientWidth - form.offsetWidth - 5)) + 'px';
-    form.style.top = Math.max(5, Math.min(y - form.offsetHeight / 2, canvas.clientHeight - form.offsetHeight - 5)) + 'px';
+    const top = Math.max(5, Math.min(y - form.offsetHeight / 2, canvas.clientHeight - form.offsetHeight - 5));
+    form.style.top = top + 'px';
+    const below = canvas.clientHeight - top - form.offsetHeight;
+    form.classList.toggle('extras-above', below < extras.offsetHeight + 8 && top > below);
   }
   function close() {
     draft = undefined;

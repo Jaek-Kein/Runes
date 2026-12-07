@@ -16,6 +16,13 @@ const roles = {
 };
 const byId = (id) => document.getElementById(id);
 
+function cardFace(role, proposed) {
+  return [
+    svg('rect', { class: 'node-box', width, height, rx: 9 }),
+    svg('text', { class: 'node-role', x: 12, y: 19 }, (roles[role] ?? role) + (proposed ? ' · 제안' : ''))
+  ];
+}
+
 // Keep individual call sites selectable when several arrows share both nodes.
 function route(a, b, out, into, self, tip) {
   if (self) {
@@ -107,9 +114,13 @@ export function createSidebarCanvas(
     hint = '';
   let highlightedCall, insertionPending;
   const placements = cardPlacements();
+  const face = svg('svg', { class: 'node-card', 'data-change': 'add', viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' });
+  face.append(...cardFace('func', true));
+  byId('card-name').before(face);
   const editor = createCardEditor(canvas, {
+    width,
     toWorld: p => ({ x: (p.x - camera.x) / camera.k, y: (p.y - camera.y) / camera.k }),
-    toScreen: p => ({ x: p.x * camera.k + camera.x, y: p.y * camera.k + camera.y }),
+    toScreen: p => ({ x: p.x * camera.k + camera.x, y: p.y * camera.k + camera.y, scale: camera.k }),
     save: (id, title, center, retry) => saveCard(id, title, { x: center.x - width / 2, y: center.y - height / 2 }, retry)
   });
 
@@ -197,7 +208,7 @@ export function createSidebarCanvas(
       if (moved.has(node.id)) positions.set(node.id, moved.get(node.id));
       const point = positions.get(node.id);
       const card = svg('g', {
-        class: 'graph-node',
+        class: 'graph-node node-card',
         'data-node': node.id,
         'data-role': node.role,
         'data-change': node.proposalAction ?? '',
@@ -209,8 +220,7 @@ export function createSidebarCanvas(
       card.classList.toggle('neighbor', !graph.inScope.has(node.id));
       card.append(
         svg('title', {}, node.name + '\n' + node.id),
-        svg('rect', { class: 'node-box', width, height, rx: 9 }),
-        svg('text', { class: 'node-role', x: 12, y: 19 }, (roles[node.role] ?? node.role) + (node.cardChange ? ' · 제안' : '')),
+        ...cardFace(node.role, node.cardChange),
         svg(
           'text',
           { class: 'node-name', x: 12, y: 40 },

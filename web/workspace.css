@@ -1,9 +1,11 @@
 :root {
-  color-scheme: light;
+  color-scheme: only light;
   --ink: #202820;
   --muted: #687269;
   --line: #d9dfd6;
   --paper: #f7f8f5;
+  --surface: #fff;
+  --node-ink: #203025;
   --green: #286342;
   --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-family: Inter, 'Segoe UI', system-ui, sans-serif;
@@ -14,6 +16,9 @@
   box-sizing: border-box;
 }
 body {
+  color-scheme: only light;
+  color: var(--ink);
+  background-color: var(--paper);
   margin: 0;
   font-size: 14px;
   line-height: 1.5;
@@ -21,16 +26,22 @@ body {
 button,
 input,
 textarea,
-select {
+select,
+option {
   font: inherit;
-  color: inherit;
+  color: var(--ink);
+  background-color: var(--surface);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 button,
 select {
   cursor: pointer;
 }
 button {
-  background: white;
   border: 1px solid var(--line);
   border-radius: 7px;
   padding: 7px 12px;
@@ -63,12 +74,12 @@ button.primary:hover:enabled {
   font-weight: 400;
 }
 .quiet {
-  background: white;
+  background: var(--surface);
 }
 .topbar {
   height: 65px;
   padding: 0 clamp(18px, 3.4vw, 64px);
-  background: #fff;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -227,7 +238,7 @@ small {
   align-items: center;
   border-radius: 7px;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
   height: 35px;
 }
 .feature-picker span {
@@ -277,7 +288,7 @@ input[type='checkbox'] {
   max-height: 290px;
   overflow: auto;
   padding: 5px;
-  background: white;
+  background: var(--surface);
   box-shadow: 0 8px 28px #162b1d24;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -298,7 +309,7 @@ input[type='checkbox'] {
 .empty-panel {
   border: 1px solid #cdd6ca;
   border-radius: 12px;
-  background: white;
+  background: var(--surface);
   overflow: hidden;
 }
 .workspace {
@@ -327,7 +338,7 @@ input[type='checkbox'] {
 .node-box {
   stroke: #b9c6b6;
   stroke-width: 1.2;
-  fill: white;
+  fill: var(--surface);
 }
 .graph-node {
   cursor: pointer;
@@ -350,7 +361,7 @@ input[type='checkbox'] {
     600 13px 'Segoe UI',
     system-ui,
     sans-serif;
-  fill: #203025;
+  fill: var(--node-ink);
 }
 .node-role {
   font: 10.5px var(--mono);
@@ -639,7 +650,7 @@ input[type='checkbox'] {
 }
 .proposal-row[aria-current='true'] {
   border-color: #bfd0ba;
-  background: white;
+  background: var(--surface);
 }
 .proposal-detail {
   padding: 25px;
@@ -685,7 +696,6 @@ input[type='checkbox'] {
   padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: white;
 }
 .handoff-feedback,
 .delivery-status small {
@@ -703,6 +713,11 @@ input[type='checkbox'] {
 .diagnostic-row small {
   display: block;
 }
+dialog,
+[popover] {
+  color: var(--ink);
+  background: var(--surface);
+}
 dialog {
   width: min(510px, 95vw);
   max-height: 90dvh;
@@ -710,7 +725,6 @@ dialog {
   border: 1px solid #bdcbb8;
   border-radius: 12px;
   padding: 22px;
-  color: var(--ink);
   box-shadow: 0 20px 80px #0f271b45;
 }
 dialog::backdrop {
@@ -740,7 +754,6 @@ textarea {
   border: 1px solid #cbd5c8;
   border-radius: 6px;
   padding: 7px 9px;
-  background: white;
   width: 100%;
   margin-top: 3px;
 }
