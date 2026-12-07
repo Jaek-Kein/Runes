@@ -40,7 +40,7 @@ function shellPath(value: string): string {
   return "'" + plain.replace(/['\u2018-\u201b]/g, quote => "'" + quote) + "'";
 }
 
-function proposalMessage(root: string, id: string, exe?: string, config?: string): string {
+export function proposalMessage(root: string, id: string, exe?: string, config?: string): string {
   const args = exe ? [exe] : [process.execPath, path.join(path.dirname(path.resolve(process.argv[1]!)), 'cli.js')];
   const command = [...args, 'proposal', 'show', id, root, ...(config ? ['--config', config] : [])].map(shellPath).join(' ');
   const windows = process.platform === 'win32';

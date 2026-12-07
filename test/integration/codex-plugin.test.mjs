@@ -63,4 +63,18 @@ test('Codex sidebar and thread entrypoints serve an MCP App and use its project 
   const created = await call('change_proposal', { payload: { title: 'Mark end', feature: 'test', changes: [change] } });
   assert.equal(created._meta['runes/data'].changes[0].id, 'test.end');
   assert.equal((await call('read_workspace'))._meta['runes/data'].proposals.length, 1);
+  const id = created._meta['runes/data'].id;
+  const reservations = await Promise.all([call('prepare_panel_message', { id }), call('prepare_panel_message', { id })]);
+  const replies = reservations.map(reply => reply._meta['runes/data']);
+  assert.equal(replies.filter(reply => reply.token).length, 1);
+  assert.equal(replies.filter(reply => reply.delivery?.status === 'pending').length, 1);
+  const first = replies.find(reply => reply.token);
+  assert.ok(first.text.includes(id) && first.text.includes(root) && first.text.includes('Mark end'));
+  assert.ok(!(await call('finish_panel_message', { id, token: first.token, outcome: 'rejected' })).isError);
+  const retry = (await call('prepare_panel_message', { id }))._meta['runes/data'];
+  assert.notEqual(retry.token, first.token);
+  assert.ok((await call('finish_panel_message', { id, token: first.token, outcome: 'queued' })).isError);
+  const receipt = (await call('finish_panel_message', { id, token: retry.token, outcome: 'queued' }))._meta['runes/data'];
+  assert.equal(receipt.status, 'queued');
+  assert.deepEqual((await call('prepare_panel_message', { id }))._meta['runes/data'], { delivery: receipt });
 });

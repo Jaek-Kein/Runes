@@ -1,7 +1,7 @@
 import { createGraphView, edgeKey, scopedGraph } from './graph.js';
 import { proposalComposer, renderProposals } from './proposals.js';
 import { api, appCanvas, button, el, insertStepChange, isAppWorkspace, relationshipInsertion } from './ui.js';
-import { createCodexHandoff, workspaceSelection } from './codex.js';
+import { createCodexHandoff, renderCodexHandoff, workspaceSelection } from './codex.js';
 
 const $ = (id) => document.getElementById(id);
 const views = { flow: 'Flow map', proposals: 'Proposals', diagnostics: 'Diagnostics' };
@@ -11,6 +11,8 @@ let workspace,
   selection,
   proposalId,
   previewId,
+  recentInsertionId,
+  choosingChatFor,
   fromNode,
   activeView = 'flow',
   loading,
@@ -382,19 +384,45 @@ function graphWithCards(graph, proposals) {
   }
   return { ...graph, nodes: [...nodes.values()] };
 }
+function renderPreviewBanner() {
+  const banner = $('preview');
+  const proposal = workspace.proposals.find(p => p.id === (previewId ?? recentInsertionId));
+  banner.hidden = !proposal;
+  if (!proposal) return;
+  const close = button(appCanvas ? '×' : 'Close preview', () => {
+    choosingChatFor = recentInsertionId = previewId = undefined;
+    renderFlow();
+  });
+  close.setAttribute('aria-label', appCanvas ? '제안 배너 닫기' : 'Close preview');
+  const prefix = appCanvas ? (previewId ? '제안 · ' : '최근 삽입 · ') : 'Proposal · ';
+  banner.replaceChildren(el('span', 'preview-title', prefix + proposal.title), close);
+  if (!appCanvas) return;
+  const receipt = codex.receipt(proposal);
+  if (receipt) {
+    const label = { queued: '채팅에 보냈습니다', pending: '전송 확인 중 · 채팅을 확인하세요', uncertain: '전송 여부를 채팅에서 확인하세요' };
+    banner.append(el('span', 'preview-feedback', label[receipt.status]));
+  } else if (choosingChatFor === proposal.id && !workspace.canSendToCurrentChat) {
+    const picker = el('div', 'preview-picker');
+    renderCodexHandoff(picker, proposal, codex);
+    banner.append(picker);
+  } else if (proposal.status === 'open') {
+    const busy = codex.sending.has(proposal.id);
+    const send = button(busy ? '보내는 중…' : workspace.canSendToCurrentChat ? '채팅으로 보내기' : '보낼 채팅 선택…', () => {
+      if (workspace.canSendToCurrentChat) void codex.send(proposal.id, true);
+      else {
+        choosingChatFor = proposal.id;
+        renderPreviewBanner();
+      }
+    }, 'preview-send');
+    send.disabled = busy;
+    banner.append(send);
+    const error = codex.errors.get(proposal.id);
+    if (error) banner.append(el('span', 'preview-feedback', error));
+  }
+}
 function renderFlow() {
   const proposal = workspace.proposals.find((p) => p.id === previewId);
-  const banner = $('preview');
-  banner.hidden = !proposal;
-  if (proposal) {
-    banner.replaceChildren(
-      document.createTextNode((appCanvas ? '제안 · ' : 'Proposal · ') + proposal.title),
-      button(appCanvas ? '미리보기 닫기' : 'Close preview', () => {
-        previewId = undefined;
-        renderFlow();
-      })
-    );
-  }
+  renderPreviewBanner();
   const base = appCanvas ? graphWithCards(workspace.graph, workspace.proposals) : workspace.graph;
   scoped = scopedGraph(
     proposal ? previewGraph(base, proposal) : base,
@@ -506,7 +534,10 @@ function updateWorkspace(next) {
     codex = createCodexHandoff({
       request: api,
       selection: workspaceSelection(next.handoff?.root),
-      changed: () => { if (activeView === 'proposals') renderQueue(); },
+      changed: () => {
+        if (activeView === 'proposals') renderQueue();
+        else if (activeView === 'flow' && appCanvas) renderPreviewBanner();
+      },
       getProposal: (id) => workspace.proposals.find((item) => item.id === id),
       refreshWorkspace: refresh
     });
@@ -593,7 +624,9 @@ export function showAppProject(next, changed, projectKey) {
   if (changed) {
     graphView.reset?.(projectKey);
     if ($('composer').open) $('composer').close();
-    workspace = codex = selection = proposalId = previewId = undefined;
+    workspace = codex = selection = proposalId = previewId = choosingChatFor = undefined;
+    recentInsertionId = next.proposals.find(p => p.status === 'open' && !p.delivery &&
+      (p.changes.some(c => c.op === 'insert-step') || relationshipInsertion(p.changes)))?.id;
     notes.clear();
     stopConnecting();
     activeView = 'flow';

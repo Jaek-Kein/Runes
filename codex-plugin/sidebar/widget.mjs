@@ -27,18 +27,41 @@ async function request(route, payload) {
   const project = active;
   const url = new URL(route, 'https://runes.invalid');
   let value;
-  if (url.pathname === '/api/workspace') value = await call('read_workspace', project);
+  if (url.pathname === '/api/workspace') value = await readWorkspace(project);
   else if (url.pathname === '/api/source') value = await call('read_source', { ...project, file: url.searchParams.get('file') });
   else if (url.pathname === '/api/codex/sessions') value = await call('list_project_chats', project);
   else {
-    const match = /^\/api\/proposals(?:\/([^/]+))?(\/send)?$/.exec(url.pathname);
+    const match = /^\/api\/proposals(?:\/([^/]+))?(\/send|\/send-active)?$/.exec(url.pathname);
     if (!match || !payload) throw new Error('Unknown Runes action.');
     const id = match[1] && decodeURIComponent(match[1]);
-    value = match[2] ? await call('send_proposal', { ...project, id, threadId: payload.threadId })
+    if (match[2] === '/send-active') value = await sendToCurrentChat(project, id);
+    else value = match[2] ? await call('send_proposal', { ...project, id, threadId: payload.threadId })
       : await call('change_proposal', { ...project, id, payload });
   }
   if (project !== active) throw new Error('The selected project changed.');
   return value;
+}
+async function readWorkspace(project) {
+  const snapshot = await call('read_workspace', project);
+  return { ...snapshot, canSendToCurrentChat: Boolean(app.getHostCapabilities()?.message?.text) };
+}
+async function sendToCurrentChat(project, id) {
+  const args = { ...project, id };
+  const prepared = await call('prepare_panel_message', args);
+  if (prepared.delivery) return prepared.delivery;
+  let outcome = 'rejected';
+  if (project === active) {
+    try {
+      const reply = await app.sendMessage({ role: 'user', content: [{ type: 'text', text: prepared.text }] });
+      outcome = reply.isError ? 'rejected' : 'queued';
+    } catch (error) {
+      // An explicit protocol refusal can be retried. A lost reply can already have started a turn.
+      outcome = error.code === -32601 || error.code === -32602 ? 'rejected' : 'uncertain';
+    }
+  }
+  const delivery = await call('finish_panel_message', { ...args, token: prepared.token, outcome });
+  if (outcome === 'rejected') throw new Error('채팅 전송이 취소되었습니다. 다시 보낼 수 있습니다.');
+  return delivery;
 }
 useAppTransport(request, createSidebarCanvas);
 const view = import('../../web/app.js');
@@ -47,7 +70,7 @@ async function openProject(projectRoot, config) {
   try {
     feedback.textContent = '프로젝트를 읽는 중…';
     const selected = { projectRoot, ...(config && { config }) };
-    const next = await call('read_workspace', selected);
+    const next = await readWorkspace(selected);
     const { showAppProject } = await view;
     if (turn !== generation) return;
     const changed = active?.projectRoot !== projectRoot || active?.config !== config;

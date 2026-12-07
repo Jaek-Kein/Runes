@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,8 +9,9 @@ import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@model
 import { z } from 'zod';
 import { buildGraph } from '../../src/graph.ts';
 import { analyzeProject } from '../../src/project.ts';
-import { createProposal, listProposals, updateProposal } from '../../src/proposals.ts';
-import { projectSessions, sendProposal } from '../../src/handoff.ts';
+import { createProposal, getProposal, listProposals, updateProposal, writeDelivery } from '../../src/proposals.ts';
+import { projectSessions, proposalMessage, sendProposal } from '../../src/handoff.ts';
+import { relationshipInsertion } from '../../web/ui.js';
 
 const directory = path.dirname(path.resolve(process.argv[1]));
 const manifest = JSON.parse(readFileSync(path.join(directory, '../../../plugin.json'), 'utf8'));
@@ -122,6 +124,55 @@ server.registerTool('send_proposal', {
 }, async input => {
   const { root, options } = await scope(input);
   return result(await sendProposal(root, input.id, { threadId: input.threadId }, await buildGraph(root, options), options));
+});
+
+// The MCP host addresses its active chat without exposing a Codex thread UUID.
+// Use the same durable delivery slot as the CLI so another panel cannot send it twice.
+const activeChat = 'mcp:active';
+server.registerTool('prepare_panel_message', {
+  title: '채팅 전송 준비', annotations: { readOnlyHint: false, openWorldHint: false },
+  description: 'Reserve a proposal for a user-initiated message in the current chat.',
+  inputSchema: { ...project, id: z.string() }, _meta: appOnly,
+}, async input => {
+  const { root, options } = await scope(input);
+  const graph = await buildGraph(root, options);
+  const pending = { status: 'pending', threadId: activeChat, at: new Date().toISOString(), receipt: randomUUID() };
+  for (;;) {
+    const proposals = await listProposals(root, graph);
+    const proposal = proposals.find(p => p.id === input.id);
+    if (!proposal) throw new Error('이 프로젝트에서 제안을 찾을 수 없습니다.');
+    if (proposal.delivery) return result({ delivery: proposal.delivery });
+    if (proposal.status !== 'open') throw new Error('열린 제안만 보낼 수 있습니다.');
+    if (await writeDelivery(root, input.id, pending)) {
+      const names = new Map(graph.nodes.map(n => [n.id, n.name]));
+      for (const p of proposals) {
+        const [card] = p.changes;
+        if (p.changes.length === 1 && card.op === 'add-node' && !names.has(card.id)) names.set(card.id, card.name ?? p.title);
+      }
+      const step = proposal.changes.find(c => c.op === 'insert-step') ?? relationshipInsertion(proposal.changes);
+      const route = step && [step.source, step.via, step.target].map(id => names.get(id) ?? id).join(' → ');
+      const text = [proposal.title, route, '', proposalMessage(root, input.id, undefined, input.config)].filter(line => line !== undefined).join('\n');
+      return result({ token: pending.receipt, text });
+    }
+  }
+});
+
+server.registerTool('finish_panel_message', {
+  title: '채팅 전송 기록', annotations: { readOnlyHint: false, openWorldHint: false },
+  description: 'Record the host response to the reserved chat message.',
+  inputSchema: { ...project, id: z.string(), token: z.string().uuid(), outcome: z.enum(['queued', 'uncertain', 'rejected']) }, _meta: appOnly,
+}, async input => {
+  const { root, options } = await scope(input);
+  const { delivery } = await getProposal(root, input.id, await buildGraph(root, options));
+  if (delivery?.threadId !== activeChat || delivery.receipt !== input.token) throw new Error('전송 기록이 변경되었습니다.');
+  if (delivery.status !== 'pending') return result(delivery);
+  if (input.outcome === 'rejected') {
+    await writeDelivery(root, input.id, null);
+    return result(null);
+  }
+  const completed = { ...delivery, status: input.outcome };
+  await writeDelivery(root, input.id, completed);
+  return result(completed);
 });
 
 server.connect(new StdioServerTransport()).catch(error => {

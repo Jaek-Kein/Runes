@@ -50,17 +50,17 @@ export function createCodexHandoff({ request, changed, refreshWorkspace, getProp
     return proposal.delivery ?? receipts.get(proposal.id);
   }
 
-  async function send(id) {
+  async function send(id, toCurrentChat = false) {
     const proposal = getProposal(id);
     if (!proposal || proposal.status !== 'open' || receipt(proposal) || sending.has(id)) return;
-    if (state.phase !== 'ready' || !state.threadId) return;
     const threadId = state.threadId;
-    if (!state.candidates.some((chat) => chat.id === threadId)) return;
+    if (!toCurrentChat && (state.phase !== 'ready' || !state.candidates.some((chat) => chat.id === threadId))) return;
     sending.add(id);
     errors.delete(id);
     changed();
     try {
-      const result = await request('/api/proposals/' + encodeURIComponent(id) + '/send', { threadId });
+      const route = '/api/proposals/' + encodeURIComponent(id);
+      const result = toCurrentChat ? await request(route + '/send-active', {}) : await request(route + '/send', { threadId });
       receipts.set(id, result);
     } catch (error) {
       errors.set(id, error.message);
@@ -133,7 +133,7 @@ export function renderCodexHandoff(section, proposal, handoff) {
     const chat = handoff.state.candidates.find((candidate) => candidate.id === delivery.threadId);
     status.append(
       el('strong', '', deliveryText(proposal, delivery)),
-      el('small', '', [chat?.name, delivery.threadId, localTime(delivery.at)].filter(Boolean).join(' · '))
+      el('small', '', [chat?.name, delivery.threadId === 'mcp:active' ? 'Runes 패널' : delivery.threadId, localTime(delivery.at)].filter(Boolean).join(' · '))
     );
     section.append(status);
     return;

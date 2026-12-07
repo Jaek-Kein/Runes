@@ -60,7 +60,21 @@ main { display: flex; flex: 1; flex-direction: column; min-height: 0; width: 100
 #canvas-tools [data-mode=cursor] svg { fill: currentColor; stroke-width: 1; }
 #canvas-notice, #preview { position: absolute; top: 60px; left: 12px; right: auto; max-width: calc(100% - 24px); z-index: 1;
   padding: 4px 8px; font-size: 12px; border-radius: 6px; background: #f5edf8; color: #674178; overflow-wrap: anywhere; }
-.map-pane:has(#preview:not([hidden])) #canvas-notice { top: 95px; }
+.map-pane:has(#preview:not([hidden])) #canvas-notice { top: auto; bottom: 53px; }
+#preview {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 5px 8px;
+  padding: 7px 8px 8px 10px; border-color: #d6c4dd;
+}
+#preview .preview-title { align-self: center; font-weight: 600; }
+#preview > button[aria-label] { min-width: 26px; min-height: 26px; text-decoration: none; font: 18px/1 system-ui; }
+#preview .preview-send {
+  grid-column: 1 / -1; justify-self: start; padding: 5px 10px; border-radius: 5px;
+  background: #244f39; color: white; font: 600 12px/1.4 system-ui; text-decoration: none;
+}
+#preview .preview-send:hover:enabled { background: #193e2c; }
+#preview .preview-feedback { grid-column: 1 / -1; }
+#preview .preview-picker { grid-column: 1 / -1; max-height: 40dvh; overflow: auto; }
+#preview .preview-picker .primary { background: #244f39; color: white; text-decoration: none; }
 #empty-map { margin: 0; }
 #card-editor {
   position: absolute; z-index: 3; margin: 0; padding: 0;
