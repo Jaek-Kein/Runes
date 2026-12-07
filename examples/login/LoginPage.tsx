@@ -1,16 +1,9 @@
 import { login, type Credentials } from './api';
+export { validateCredentials } from './api';
 
 // These are source-analysis fixtures, not a runnable React application.
-// # £validateCredentials.func id=auth.validate-credentials feature=auth
-export function validateCredentials(credentials: Credentials) {
-  if (!credentials.email.includes('@') || credentials.password.length < 8) {
-    throw new Error('Enter an email and a password of at least eight characters.');
-  }
-}
-
 // # £handleSubmit.func id=auth.submit feature=auth
 export async function handleSubmit(credentials: Credentials) {
-  validateCredentials(credentials);
   return login(credentials);
 }
 

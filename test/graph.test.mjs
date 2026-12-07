@@ -15,14 +15,16 @@ test('login graph resolves the render, callback, calls and literal endpoint to s
   const graph = await buildGraph(fileURLToPath(example));
   assert.ok(valid(graph), JSON.stringify(valid.errors));
   assert.deepEqual(graph.diagnostics, []);
+  const gate = 'card.8f32b27a-d97a-44e4-adcc-e0f002c4fe0f';
   assert.deepEqual(graph.nodes.map(n => n.id).sort(), ['auth.login-form', 'auth.login-page', 'auth.login-request',
-    'auth.submit', 'auth.validate-credentials', 'endpoint:POST /api/login']);
+    'auth.submit', 'auth.validate-credentials', gate, 'endpoint:POST /api/login']);
   assert.deepEqual(graph.edges.map(edge), [
-    ['auth.submit', 'call', 'auth.validate-credentials', 'verified'],
     ['auth.submit', 'call', 'auth.login-request', 'verified'],
     ['auth.login-form', 'event', 'auth.submit', 'inferred'],
     ['auth.login-page', 'render', 'auth.login-form', 'verified'],
-    ['auth.login-request', 'request', 'endpoint:POST /api/login', 'verified'],
+    ['auth.login-request', 'call', gate, 'verified'],
+    [gate, 'call', 'auth.validate-credentials', 'verified'],
+    [gate, 'request', 'endpoint:POST /api/login', 'verified'],
   ]);
   const source = await readFile(new URL('LoginPage.tsx', example), 'utf8');
   const render = graph.edges.find(e => e.kind === 'render');
