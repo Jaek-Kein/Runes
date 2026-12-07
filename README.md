@@ -4,6 +4,8 @@
 
 Runes is a local workspace for people building JavaScript and TypeScript apps with coding agents. Follow a button click from a feature map to its source, draw the change you want, and send the proposal to the Codex chat already working in your checkout.
 
+[Install Runes in Codex](#install-runes-in-codex) · [Open the standalone Windows app](#open-your-first-flow)
+
 ## Watch the Aftertone demo
 
 A small music page plays a sample but never shows its title. Watch the developer trace the play button in Runes, ask Codex to wire up the title, and press play again to see *Evening Waveform* appear. Turn on sound to hear the synth built into the page.
@@ -18,6 +20,35 @@ https://github.com/user-attachments/assets/f07f0b14-0e99-4768-a563-c4dfc817ac35
 Runes sent the proposal through the real Codex queue to an isolated demo chat with a local model stub. The editing sequence recreates the two source changes. The viewer then checks them against the saved files.
 
 </details>
+
+## Install Runes in Codex
+
+**1. Set up Codex.** Install the desktop app and sign in. With Node.js 22+ and npm installed, run the commands below to install or update the CLI and check that it supports plugins. [Desktop setup](https://developers.openai.com/codex/app/) · [Codex CLI installation](https://github.com/openai/codex#installing-and-running-codex-cli)
+
+```sh
+npm install -g @openai/codex
+codex plugin --help
+```
+
+**2. Build the plugin on the computer where you use Codex.** The package includes a native viewer. You’ll need Git, stable Rust with Cargo, and a native linker. On Windows, use the MSVC Rust toolchain and the **Desktop development with C++** workload in Visual Studio Build Tools. If you already have the checkout, run the three npm commands from its root.
+
+```sh
+git clone --depth 1 https://github.com/Jaek-Kein/Runes.git
+cd Runes
+npm ci
+npm run build:viewer
+npm run build:codex-plugin
+```
+
+**3. Install and verify.** From the same directory, register the generated local marketplace and install Runes. The last command should show `runes@runes-local` as `installed, enabled`.
+
+```sh
+codex plugin marketplace add ./dist/codex-marketplace
+codex plugin add runes@runes-local
+codex plugin list --marketplace runes-local
+```
+
+**4. Open the map beside your chat.** If Codex was running during installation, quit and reopen it. Open this checkout as a project and ask “Open the Runes map for `examples/gyeop-press` beside this chat.” In the right panel, select the arrow from `renderPoster` to `drawPlate` to see its source line.
 
 ## Open your first flow
 
@@ -60,17 +91,7 @@ In a Codex desktop chat, ask “Open Runes for this project beside this chat.”
 
 Select a card to propose deleting its declaration and incident connections. Select an arrow to disconnect that source occurrence while keeping both declarations. Use the action beside the selection title or press Delete or Backspace on the canvas. Review the preview and send the proposal to your chat.
 
-To package the local plugin, use Node.js 22+, Rust, Cargo, and a native linker. Run these commands from the checkout with a Codex CLI that supports `codex plugin`. The package includes a viewer for the build machine's OS and architecture. The installed plugin requires Node.js 22+.
-
-```sh
-npm ci
-npm run build:viewer
-npm run build:codex-plugin
-codex plugin marketplace add ./dist/codex-marketplace
-codex plugin add runes@runes-local
-```
-
-For example, ask “Open the Runes map for `examples/gyeop-press`” in this checkout. Select an arrow between `renderPoster` and `drawPlate` to see the call site. With the cursor, drag a card such as `requireApproval` onto a verified call or its line-number badge. The dashed arrows preview the route through the card. Drop to save one proposal for that call site, or move off the line to reposition the card. Verification looks for the gate at the selected call and a verified call from the gate to the target. It leaves the insertion unconfirmed if edits elsewhere in the caller prevent the site from being identified.
+With the cursor, drag a card such as `requireApproval` onto a verified call or its line-number badge. The dashed arrows preview the route through the card. Drop to save one proposal for that call site, or move off the line to reposition the card. Verification looks for the gate at the selected call and a verified call from the gate to the target. It leaves the insertion unconfirmed if edits elsewhere in the caller prevent the site from being identified.
 
 ## What the graph knows
 

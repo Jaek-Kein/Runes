@@ -4,6 +4,8 @@
 
 Runes는 코딩 에이전트와 함께 JavaScript·TypeScript 앱을 만드는 사람을 위한 로컬 작업공간입니다. 버튼을 눌렀을 때 어떤 함수로 이어지는지 지도에서 따라가고, 바꾸고 싶은 연결을 그려 같은 프로젝트에서 작업 중인 Codex 대화로 보낼 수 있습니다.
 
+[Codex에 Runes 설치하기](#codex에-runes-설치하기) · [Windows 독립 앱 열기](#첫-번째-흐름-열기)
+
 ## Aftertone 시연
 
 샘플은 재생되는데 곡 제목이 보이지 않습니다. 재생 버튼에서 시작해 Runes로 코드를 따라가고, 제목을 표시할 자리를 그래프에 그려 Codex에 전달합니다. 마지막에 버튼을 다시 누르면 실제 신스 소리와 함께 **저녁의 파형**이 뜹니다.
@@ -18,6 +20,35 @@ https://github.com/user-attachments/assets/96de3a4d-82f0-4181-b71b-c7695b67687b
 Runes에서 실제 Codex 큐를 통해 시연 전용 대화로 제안을 보냈습니다. 이 대화에는 로컬 모의 모델을 연결했습니다. 편집 장면에서는 예제 소스 두 곳을 바꾸는 과정을 재현했고, 뷰어가 저장된 파일을 다시 읽어 결과를 검증했습니다.
 
 </details>
+
+## Codex에 Runes 설치하기
+
+**1. Codex를 준비합니다.** 데스크톱 앱을 설치하고 로그인합니다. Node.js 22 이상과 npm을 설치한 뒤, 터미널에서 아래 명령으로 Codex CLI를 설치하거나 업데이트합니다. 두 번째 명령에서 플러그인 도움말이 보이면 준비된 상태입니다. [데스크톱 설치 안내](https://developers.openai.com/codex/app/) · [Codex CLI 설치 안내](https://github.com/openai/codex#installing-and-running-codex-cli)
+
+```sh
+npm install -g @openai/codex
+codex plugin --help
+```
+
+**2. Codex를 사용할 컴퓨터에서 플러그인을 빌드합니다.** 패키지에 운영체제용 뷰어가 포함되므로 Git, 안정 버전 Rust와 Cargo, 네이티브 링커가 필요합니다. Windows에서는 MSVC용 Rust와 Visual Studio Build Tools의 **C++를 사용한 데스크톱 개발**을 설치하세요. 이미 저장소를 받았다면 저장소 루트에서 npm 명령 세 줄만 실행하면 됩니다.
+
+```sh
+git clone --depth 1 https://github.com/Jaek-Kein/Runes.git
+cd Runes
+npm ci
+npm run build:viewer
+npm run build:codex-plugin
+```
+
+**3. 플러그인을 설치하고 확인합니다.** 같은 폴더에서 빌드한 로컬 마켓플레이스를 등록하고 Runes를 설치합니다. 마지막 명령에서 `runes@runes-local`의 상태가 `installed, enabled`이면 설치가 끝났습니다.
+
+```sh
+codex plugin marketplace add ./dist/codex-marketplace
+codex plugin add runes@runes-local
+codex plugin list --marketplace runes-local
+```
+
+**4. 대화 오른쪽에 지도를 엽니다.** 설치할 때 Codex가 열려 있었다면 완전히 종료한 뒤 다시 실행하세요. 이 저장소를 프로젝트로 열고 “`examples/gyeop-press`의 Runes 지도를 이 대화 오른쪽에 열어줘”라고 요청합니다. 오른쪽 패널에서 `renderPoster`와 `drawPlate` 사이의 화살표를 누르면 호출이 일어난 소스 줄이 보입니다.
 
 ## 첫 번째 흐름 열기
 
@@ -59,18 +90,6 @@ node dist/cli.js graph examples/aftertone --feature preview --format text
 Codex 데스크톱 대화에서 “이 프로젝트의 Runes 지도를 대화 오른쪽에 열어줘”라고 요청하면 오른쪽 패널에서 흐름 지도와 소스를 볼 수 있습니다. 대화의 패널 탭 메뉴에서 **Runes**를 선택하고 프로젝트 폴더를 입력해도 됩니다. 파일을 수정한 후에는 **열기 / 새로고침**을 누르세요. 왼쪽 사이드바에서는 [Runes 독립 화면](codex://plugins/runes@runes-local/app/open_map)을 열 수 있습니다.
 
 카드를 선택하고 **카드 삭제**를 누르면 선언과 관련 연결의 삭제를 제안합니다. 화살표를 선택하고 **연결 끊기**를 누르면 해당 위치의 연결만 삭제하도록 제안합니다. 두 동작 모두 캔버스에서 Delete 또는 Backspace로 실행할 수 있습니다. 미리보기를 확인한 뒤 **채팅으로 보내기**를 누르세요.
-
-플러그인을 직접 패키징하려면 Node.js 22 이상, Rust, Cargo, 시스템 링커가 필요합니다. 아래 명령을 저장소에서 실행하세요. 패키지에는 빌드한 OS와 아키텍처용 뷰어가 들어갑니다. 설치한 쪽에는 Node.js 22 이상이 필요합니다.
-
-```sh
-npm ci
-npm run build:viewer
-npm run build:codex-plugin
-codex plugin marketplace add ./dist/codex-marketplace
-codex plugin add runes@runes-local
-```
-
-예를 들어 이 저장소의 대화에서 “`examples/gyeop-press`의 Runes 지도를 열어줘”라고 요청하면 포스터 예제를 볼 수 있습니다. 지도에서 `renderPoster`와 `drawPlate` 사이의 화살표를 선택하면 호출한 줄이 표시됩니다.
 
 ## 지도에 표시되는 관계
 
