@@ -54,7 +54,7 @@ Report the affected feature/IDs, meaningful identity changes, and validation out
 
 ## Implement a workspace proposal
 
-When a Runes handoff arrives in this chat, run its `proposal show` command with the supplied project root and config. A queued proposal still needs an agent claim. If its history shows another agent has already claimed it or the developer has closed it, report that status before starting duplicate work. Use the CLI selected above wherever the steps below say `runes`.
+When a Runes handoff arrives in this chat, read the saved proposal before editing. For a JSON graph handoff, use `proposalId` and `projectRoot` with `proposal show` in step 1, including `--config` when supplied. The saved record contains the full intent and exact source anchors. Older handoffs include the lookup command directly. A queued proposal still needs an agent claim. If its history shows another agent has already claimed it or the developer has closed it, report that status before starting duplicate work. Use the CLI selected above wherever the steps below say `runes`.
 
 1. Run `runes proposal show <id> <root>`. Read the requested operations, referenced source ranges, history and current verification results.
 2. Claim an open proposal with `runes proposal claim <id> <root> --actor <name>`. Implement the requested behavior in the target repository, retaining existing explicit IDs and marking new boundaries identified in the proposal.

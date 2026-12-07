@@ -56,7 +56,7 @@ function replay(delivery: Delivery, threadId: string): Delivery {
 
 // # £sendProposal.func id=runes.send-proposal feature=collaboration
 export async function sendProposal(root: string, id: string, input: unknown, graph: FlowGraph,
-  options: { exe?: string; config?: string; codexCwd?: string } = {}): Promise<Delivery> {
+  options: { exe?: string; config?: string; codexCwd?: string; message?: string } = {}): Promise<Delivery> {
   if (!input || typeof input !== 'object' || Object.keys(input).length !== 1 || !('threadId' in input) ||
     typeof input.threadId !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(input.threadId)) {
     throw new ProposalError('Choose a Codex chat for this project.');
@@ -74,7 +74,7 @@ export async function sendProposal(root: string, id: string, input: unknown, gra
     if (!candidates.length && warning) throw new ProposalError(warning, 503);
     throw new ProposalError('This chat is no longer a candidate for this project. Refresh the chat list.', 409);
   }
-  const message = proposalMessage(root, id, options.exe, options.config);
+  const message = options.message ?? proposalMessage(root, id, options.exe, options.config);
   const pending: Delivery = { status: 'pending', threadId, at: new Date().toISOString() };
   for (;;) {
     const concurrent = await getOpen();

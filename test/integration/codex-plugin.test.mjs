@@ -7,9 +7,34 @@ import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { isolateCodex, mark, project } from '../helpers.mjs';
+import { proposalGraphMessage } from '../../codex-plugin/sidebar/proposal-message.mjs';
 
 const run = promisify(execFile);
 test.beforeEach(isolateCodex);
+
+function readMessage(text) {
+  const parts = /^([^\r\n]+)\n\n```json\n([\s\S]+)\n```$/.exec(text);
+  assert.ok(parts, 'One summary line followed by one JSON block');
+  return { summary: parts[1], graph: JSON.parse(parts[2]) };
+}
+
+test('the graph message preserves the selected HTTP site and typed replacement edges', () => {
+  const source = 'auth.login', via = 'card.123', target = 'endpoint:POST /api/login';
+  const root = "C:\\My projects\\user's app", config = 'auth/config.json';
+  const site = { file: 'api.ts', line: 8, column: 26 };
+  const card = { op: 'add-node', id: via, role: 'func' };
+  const proposal = { id: 'saved-id', title: 'Insert step', changes: [card,
+    { op: 'insert-step', source, via, target, kind: 'request', site: { ...site, anchor: 'stored-in-proposal' } }] };
+  const graph = { nodes: [{ id: source, name: 'login' }, { id: target, name: 'POST /api/login' }] };
+  const cardTitle = 'Credential "gate"';
+  const msg = readMessage(proposalGraphMessage(root, config, graph, [proposal, { title: cardTitle, changes: [card] }], proposal));
+  assert.ok(msg.summary.includes('login → Credential "gate" → POST /api/login'));
+  assert.deepEqual(msg.graph, { proposalId: proposal.id, projectRoot: root, config,
+    addedNodes: [{ id: via, role: 'func', label: cardTitle }],
+    removedEdges: [{ source, kind: 'request', target, site }],
+    addedEdges: [{ source, kind: 'call', target: via, site }, { source: via, kind: 'request', target }]
+  });
+});
 
 test('the packaged CLI and viewer bridge analyze a project outside the Runes checkout', async t => {
   const cache = await project(t, {});
@@ -69,7 +94,10 @@ test('Codex sidebar and thread entrypoints serve an MCP App and use its project 
   assert.equal(replies.filter(reply => reply.token).length, 1);
   assert.equal(replies.filter(reply => reply.delivery?.status === 'pending').length, 1);
   const first = replies.find(reply => reply.token);
-  assert.ok(first.text.includes(id) && first.text.includes(root) && first.text.includes('Mark end'));
+  const message = readMessage(first.text);
+  assert.ok(message.summary.includes('Mark end') && message.summary.includes('$runes-markers'));
+  assert.deepEqual(message.graph, { proposalId: id, projectRoot: root, feature: 'test',
+    addedNodes: [{ id: change.id, role: change.role, label: 'Mark end' }] });
   assert.ok(!(await call('finish_panel_message', { id, token: first.token, outcome: 'rejected' })).isError);
   const retry = (await call('prepare_panel_message', { id }))._meta['runes/data'];
   assert.notEqual(retry.token, first.token);

@@ -10,8 +10,8 @@ import { z } from 'zod';
 import { buildGraph } from '../../src/graph.ts';
 import { analyzeProject } from '../../src/project.ts';
 import { createProposal, getProposal, listProposals, updateProposal, writeDelivery } from '../../src/proposals.ts';
-import { projectSessions, proposalMessage, sendProposal } from '../../src/handoff.ts';
-import { relationshipInsertion } from '../../web/ui.js';
+import { projectSessions, sendProposal } from '../../src/handoff.ts';
+import { proposalGraphMessage } from './proposal-message.mjs';
 
 const directory = path.dirname(path.resolve(process.argv[1]));
 const manifest = JSON.parse(readFileSync(path.join(directory, '../../../plugin.json'), 'utf8'));
@@ -123,8 +123,17 @@ server.registerTool('send_proposal', {
   annotations: { readOnlyHint: false, openWorldHint: true }, _meta: appOnly,
 }, async input => {
   const { root, options } = await scope(input);
-  return result(await sendProposal(root, input.id, { threadId: input.threadId }, await buildGraph(root, options), options));
+  const graph = await buildGraph(root, options);
+  const { text } = await panelHandoff(root, input, graph);
+  return result(await sendProposal(root, input.id, { threadId: input.threadId }, graph, { ...options, message: text }));
 });
+
+async function panelHandoff(root, input, graph) {
+  const proposals = await listProposals(root, graph);
+  const proposal = proposals.find(p => p.id === input.id);
+  if (!proposal) throw new Error('이 프로젝트에서 제안을 찾을 수 없습니다.');
+  return { proposal, text: proposalGraphMessage(root, input.config, graph, proposals, proposal) };
+}
 
 // The MCP host addresses its active chat without exposing a Codex thread UUID.
 // Use the same durable delivery slot as the CLI so another panel cannot send it twice.
@@ -138,22 +147,10 @@ server.registerTool('prepare_panel_message', {
   const graph = await buildGraph(root, options);
   const pending = { status: 'pending', threadId: activeChat, at: new Date().toISOString(), receipt: randomUUID() };
   for (;;) {
-    const proposals = await listProposals(root, graph);
-    const proposal = proposals.find(p => p.id === input.id);
-    if (!proposal) throw new Error('이 프로젝트에서 제안을 찾을 수 없습니다.');
+    const { proposal, text } = await panelHandoff(root, input, graph);
     if (proposal.delivery) return result({ delivery: proposal.delivery });
     if (proposal.status !== 'open') throw new Error('열린 제안만 보낼 수 있습니다.');
-    if (await writeDelivery(root, input.id, pending)) {
-      const names = new Map(graph.nodes.map(n => [n.id, n.name]));
-      for (const p of proposals) {
-        const [card] = p.changes;
-        if (p.changes.length === 1 && card.op === 'add-node' && !names.has(card.id)) names.set(card.id, card.name ?? p.title);
-      }
-      const step = proposal.changes.find(c => c.op === 'insert-step') ?? relationshipInsertion(proposal.changes);
-      const route = step && [step.source, step.via, step.target].map(id => names.get(id) ?? id).join(' → ');
-      const text = [proposal.title, route, '', proposalMessage(root, input.id, undefined, input.config)].filter(line => line !== undefined).join('\n');
-      return result({ token: pending.receipt, text });
-    }
+    if (await writeDelivery(root, input.id, pending)) return result({ token: pending.receipt, text });
   }
 });
 
