@@ -145,6 +145,51 @@ test('removing the last literal request can satisfy its proposal after the deriv
   assert.equal(verifyChanges([removal], { ...graph, diagnostics: [{ severity: 'warning', code: 'RUNES014', file: 'submit.ts' }] }).state, 'unmatched');
 });
 
+test('card deletion requires the declaration to be removed, including when deleting the final marker', async t => {
+  const original = '// # £Panel.component id=ui.panel\nexport function Panel() { return null; }\n';
+  const root = await project(t, { 'Panel.tsx': original });
+  const graph = await buildGraph(root);
+  const change = { op: 'remove-node', id: 'ui.panel', role: 'component', name: 'Panel', file: 'Panel.tsx' };
+  const proposal = await createProposal(root, { title: 'Remove Panel', changes: [change] }, graph);
+  assert.equal(proposal.verification.state, 'unmatched');
+  assert.deepEqual((await listProposals(root, graph))[0].changes, [change]);
+  await assert.rejects(createProposal(root, { title: 'Stale card', changes: [{ ...change, name: 'OldPanel' }] }, graph), /declaration changed/);
+  const state = async () => (await getProposal(root, proposal.id, await buildGraph(root))).verification.state;
+  await writeFile(path.join(root, 'runes.config.json'), '{"version":1,"include":[]}');
+  assert.equal(await state(), 'unmatched');
+  await writeFile(path.join(root, 'runes.config.json'), '{"version":1}');
+  await writeFile(path.join(root, 'Panel.tsx'), original.split('\n').slice(1).join('\n'));
+  assert.equal(await state(), 'unmatched');
+  await writeFile(path.join(root, 'Panel.tsx'), 'export {};\n');
+  assert.equal(await state(), 'matched');
+});
+
+test('disconnect verifies the selected occurrence and retains both declarations and parallel calls', async t => {
+  const original = '// # £caller.func id=caller\nfunction caller() { callee(1); callee(2); }\n' +
+    '// # £callee.func id=callee\nfunction callee(value) {}\n';
+  const root = await project(t, { 'app.js': original });
+  const graph = await buildGraph(root);
+  const [first, second] = graph.edges;
+  const change = e => ({ op: 'remove-edge', source: e.source, target: e.target, kind: e.kind,
+    site: { file: e.file, line: e.range.start.line, column: e.range.start.column, anchor: e.callSite } });
+  const proposals = [];
+  for (const e of [first, second]) {
+    const p = await createProposal(root, { title: 'Disconnect one occurrence', changes: [change(e)] }, graph);
+    assert.equal(p.verification.state, 'unmatched');
+    proposals.push(p);
+  }
+  async function states(text) {
+    await writeFile(path.join(root, 'app.js'), text);
+    const scan = await buildGraph(root);
+    return Promise.all(proposals.map(async p => (await getProposal(root, p.id, scan)).verification.state));
+  }
+  assert.deepEqual(await states(original.replace('callee(1); ', '')), ['matched', 'unmatched']);
+  assert.deepEqual(await states(original.replace(' callee(2);', '')), ['unmatched', 'matched']);
+  assert.deepEqual(await states(original.replace('callee(1); callee(2);', '')), ['unmatched', 'unmatched']);
+  assert.deepEqual(await states(original.split('// # £callee')[0]), ['unmatched', 'unmatched']);
+  await assert.rejects(createProposal(root, {title: 'Stale site', changes: [change(first)]}, await buildGraph(root)));
+});
+
 test('CLI handoff and verification use the selected project config and rescan after an agent edits code', async t => {
   const root = await project(t, {
     'app.ts': mark('submit', 'submit'),

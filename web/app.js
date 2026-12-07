@@ -11,7 +11,7 @@ let workspace,
   selection,
   proposalId,
   previewId,
-  recentInsertionId,
+  recentProposalId,
   choosingChatFor,
   fromNode,
   activeView = 'flow',
@@ -21,6 +21,7 @@ const notes = new Map(),
   sourceCache = new Map();
 const graphView = appCanvas
   ? appCanvas($('graph'), { select: selectGraphItem, attachSource, connectionProblem, saveConnection, saveCard, saveInsertion,
+      removalAction, saveRemoval,
       canInsert: () => !previewId,
       edit: options => openComposer({ ...options, feature: currentFeature() }) })
   : createGraphView($('graph'), selectGraphItem);
@@ -211,6 +212,74 @@ function stopConnecting() {
   fromNode = undefined;
   $('map-message').hidden = true;
 }
+
+function sameRemovalSite(edge, site) {
+  return site.anchor ? edge.callSite === site.anchor :
+    edge.file === site.file && edge.range?.start.line === site.line && edge.range.start.column === site.column;
+}
+
+function removalAction(node, edge) {
+  if (!node && !edge) return;
+  const preview = workspace.proposals.find(p => p.id === previewId);
+  const draft = node?.cardChange && workspace.proposals.find(p =>
+    p.changes.length === 1 && p.changes[0].op === 'add-node' && p.changes[0].id === node.id &&
+    ['open', 'in-progress', 'submitted'].includes(p.status));
+  const adding = (node?.proposalAction === 'add' && preview?.changes.some(c => c.op === 'add-node' && c.id === node.id) &&
+    !workspace.graph.nodes.some(n => n.id === node.id)) ||
+    edge?.proposalAction === 'add';
+  const owner = (adding && preview) || draft;
+  if (owner) {
+    if (owner.status !== 'open' || owner.delivery) return;
+    const standalone = owner.changes.length === 1 && owner.changes[0].op === 'add-node';
+    return { label: standalone ? '초안 카드 삭제' : '제안 취소', discard: owner.id,
+      detail: standalone ? '이 카드의 생성 제안을 취소합니다.' : '이 제안의 변경을 모두 취소합니다. ' + owner.title };
+  }
+  if (node?.identity === 'explicit') {
+    const { id, name, role, file } = node;
+    return { label: '카드 삭제', title: (name + ' 카드 삭제').slice(0, 240),
+      detail: '선언과 여기에 연결된 화살표를 삭제하도록 제안합니다.',
+      change: { op: 'remove-node', id, name, role, file } };
+  }
+  if (!edge || edge.proposalAction || !edge.range ||
+      [edge.source, edge.target].some(id => workspace.graph.nodes.find(n => n.id === id)?.identity === 'location')) return;
+  const { source, target, kind, file, range } = edge;
+  const name = id => workspace.graph.nodes.find(n => n.id === id)?.name ?? id;
+  const site = { file, line: range.start.line, column: range.start.column, ...(edge.callSite && { anchor: edge.callSite }) };
+  return { label: '연결 끊기', title: (name(source) + ' → ' + name(target) + ' 연결 끊기').slice(0, 240),
+    detail: '선택한 위치의 연결만 끊도록 제안합니다.',
+    change: { op: 'remove-edge', source, target, kind, site } };
+}
+
+async function saveRemoval(action) {
+  const origin = workspace;
+  let proposal;
+  if (action.discard) {
+    proposal = await api('/api/proposals/' + encodeURIComponent(action.discard), { status: 'rejected' });
+  } else {
+    const c = action.change;
+    const find = list => list.find(p => ['open', 'in-progress', 'submitted'].includes(p.status) && p.changes.length === 1 &&
+      p.changes.some(other => other.op === c.op && (c.op === 'remove-node' ? other.id === c.id :
+        other.source === c.source && other.target === c.target && other.kind === c.kind && other.site &&
+        (c.site.anchor ? c.site.anchor === other.site.anchor :
+          c.site.file === other.site.file && c.site.line === other.site.line && c.site.column === other.site.column))));
+    proposal = find(workspace.proposals);
+    if (!proposal) {
+      try {
+        const feature = currentFeature();
+        proposal = await api('/api/proposals', { title: action.title, changes: [c], ...(feature && { feature }) });
+      } catch (error) {
+        if (origin !== workspace) throw error;
+        proposal = find((await api('/api/workspace')).proposals);
+        if (!proposal) throw error;
+      }
+    }
+  }
+  if (workspace !== origin) return;
+  proposalId = proposal.id;
+  previewId = action.discard ? undefined : proposal.id;
+  recentProposalId = choosingChatFor = selection = undefined;
+  updateWorkspace({ ...workspace, proposals: [proposal, ...workspace.proposals.filter(p => p.id !== proposal.id)] });
+}
 function startConnecting(source) {
   fromNode = source;
   const msg = $('map-message');
@@ -327,7 +396,7 @@ function previewGraph(graph, proposal) {
   const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
   let edges = [...graph.edges];
   const split = relationshipInsertion(proposal.changes);
-  for (const change of proposal.changes) {
+  for (const [index, change] of proposal.changes.entries()) {
     if (change.op === 'add-node') {
       const current = nodes.get(change.id);
       nodes.set(change.id, {
@@ -339,6 +408,12 @@ function previewGraph(graph, proposal) {
         }),
         proposalAction: 'add'
       });
+    } else if (change.op === 'remove-node') {
+      nodes.delete(change.id);
+      edges = edges.filter(e => e.source !== change.id && e.target !== change.id);
+    } else if (change.op === 'remove-edge' && change.site) {
+      if (proposal.verification.checks[index]?.met) continue;
+      edges = edges.filter(e => !(e.source === change.source && e.target === change.target && e.kind === change.kind && sameRemovalSite(e, change.site)));
     } else if (change.op === 'insert-step') {
       const index = edges.findIndex(e => e.kind === change.kind && e.source === change.source &&
         e.target === change.target && e.callSite === change.site.anchor);
@@ -373,9 +448,11 @@ function previewGraph(graph, proposal) {
 }
 function graphWithCards(graph, proposals) {
   const nodes = new Map(graph.nodes.map(node => [node.id, node]));
+  const removed = new Set(proposals.filter(p => p.status !== 'rejected' && p.verification.state === 'matched')
+    .flatMap(p => p.changes.filter(c => c.op === 'remove-node').map(c => c.id)));
   for (const proposal of proposals) {
     const [change] = proposal.changes;
-    if (proposal.changes.length !== 1 || change.op !== 'add-node' || !change.id.startsWith('card.') || nodes.has(change.id)
+    if (proposal.changes.length !== 1 || change.op !== 'add-node' || !change.id.startsWith('card.') || nodes.has(change.id) || removed.has(change.id)
       || !['open', 'in-progress', 'submitted'].includes(proposal.status)) continue;
     nodes.set(change.id, {
       id: change.id, name: change.name ?? proposal.title, role: change.role,
@@ -386,15 +463,16 @@ function graphWithCards(graph, proposals) {
 }
 function renderPreviewBanner() {
   const banner = $('preview');
-  const proposal = workspace.proposals.find(p => p.id === (previewId ?? recentInsertionId));
+  const proposal = workspace.proposals.find(p => p.id === (previewId ?? recentProposalId));
   banner.hidden = !proposal;
   if (!proposal) return;
   const close = button(appCanvas ? '×' : 'Close preview', () => {
-    choosingChatFor = recentInsertionId = previewId = undefined;
+    choosingChatFor = recentProposalId = previewId = undefined;
     renderFlow();
   });
   close.setAttribute('aria-label', appCanvas ? '제안 배너 닫기' : 'Close preview');
-  const prefix = appCanvas ? (previewId ? '제안 · ' : '최근 삽입 · ') : 'Proposal · ';
+  const deletion = proposal.changes.some(c => c.op === 'remove-node' || (c.op === 'remove-edge' && c.site));
+  const prefix = appCanvas ? (previewId ? '제안 · ' : deletion ? '최근 삭제 제안 · ' : '최근 삽입 · ') : 'Proposal · ';
   banner.replaceChildren(el('span', 'preview-title', prefix + proposal.title), close);
   if (!appCanvas) return;
   const receipt = codex.receipt(proposal);
@@ -625,8 +703,8 @@ export function showAppProject(next, changed, projectKey) {
     graphView.reset?.(projectKey);
     if ($('composer').open) $('composer').close();
     workspace = codex = selection = proposalId = previewId = choosingChatFor = undefined;
-    recentInsertionId = next.proposals.find(p => p.status === 'open' && !p.delivery &&
-      (p.changes.some(c => c.op === 'insert-step') || relationshipInsertion(p.changes)))?.id;
+    recentProposalId = next.proposals.find(p => p.status === 'open' && !p.delivery &&
+      (p.changes.some(c => c.op === 'insert-step' || c.op === 'remove-node' || (c.op === 'remove-edge' && c.site)) || relationshipInsertion(p.changes)))?.id;
     notes.clear();
     stopConnecting();
     activeView = 'flow';

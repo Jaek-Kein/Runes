@@ -1,5 +1,7 @@
 import ts from 'typescript';
 import { createHash } from 'node:crypto';
+import { lstatSync } from 'node:fs';
+import path from 'node:path';
 import { analyzeProject, type ScanOptions } from './project.js';
 import { rangeOf } from './marker.js';
 import type { Diagnostic, MarkerNode, SourceRange } from './types.js';
@@ -59,6 +61,38 @@ export interface FlowGraph {
   nodes: GraphNode[];
   edges: GraphEdge[];
   diagnostics: Diagnostic[];
+}
+
+// Verification uses the exact source snapshot behind the graph, including unmarked declarations.
+const snapshots = new WeakMap<FlowGraph, { root: string; files: Map<string, string> }>();
+export function declarationRemains(graph: FlowGraph, file: string, name: string): boolean | undefined {
+  const snapshot = snapshots.get(graph);
+  if (!snapshot) return undefined;
+  const text = snapshot.files.get(file);
+  if (text === undefined) {
+    // An existing file may have been excluded by a config edit.
+    if (path.isAbsolute(file) || file.split(/[\\/]/).includes('..')) return undefined;
+    try { return lstatSync(path.join(snapshot.root, file), { throwIfNoEntry: false }) ? undefined : false; }
+    catch { return undefined; }
+  }
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
+  function named(node: ts.Node): true | undefined {
+    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isVariableDeclaration(node))
+      && node.name && ts.isIdentifier(node.name) && node.name.text === name) return true;
+    return ts.forEachChild(node, named);
+  }
+  return Boolean(named(source));
+}
+
+// The prefix through the preceding site and suffix from the following site survive deleting
+// the selected occurrence. Counts and both boundaries distinguish parallel arrows.
+export function retainedSites(graph: FlowGraph, source: GraphNode, left: GraphEdge[], right: GraphEdge[]) {
+  const text = snapshots.get(graph)?.files.get(source.file);
+  if (text === undefined) return undefined;
+  const previous = left.at(-1), next = right[0];
+  const prefix = previous ? text.slice(source.declaration.start.offset, previous.callEndOffset ?? previous.range.end.offset) : '';
+  const suffix = next ? text.slice(next.range.start.offset, source.declaration.end.offset) : '';
+  return createHash('sha256').update(JSON.stringify([left.length, right.length, prefix, suffix])).digest('hex');
 }
 
 // Use an isolated virtual root. Module resolution can only see the files selected
@@ -153,6 +187,7 @@ export async function buildGraph(root = '.', options: ScanOptions = {}): Promise
   const files = new Map<string, string>();
   const inventory = await analyzeProject(root, options, (file, text) => files.set(file, text));
   const graph: FlowGraph = { schemaVersion: '1.0', files: inventory.files, nodes: [], edges: [], diagnostics: inventory.diagnostics };
+  snapshots.set(graph, { root: path.resolve(root), files });
   const counts = new Map<string, number>();
   for (const marker of inventory.nodes) counts.set(marker.id, (counts.get(marker.id) ?? 0) + 1);
   const positions = new Map<string, Map<number, GraphNode>>();

@@ -129,6 +129,10 @@ main { display: flex; flex: 1; flex-direction: column; min-height: 0; width: 100
 .sheet-heading, .draft-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sheet-heading h2 { margin: 0; font: 650 13px var(--mono); }
 .sheet-heading button { border: 0; font-size: 18px; padding: 0 6px; }
+.sheet-heading h2 { flex: 1; overflow-wrap: anywhere; min-width: 0; }
+.sheet-heading .remove-selection { flex: none; font: 600 12px system-ui,sans-serif; padding: 4px 8px;
+  color: #873b36; background: #fff5f3; border: 1px solid #e4c8c4; border-radius: 6px; }
+.sheet-heading .remove-selection:hover:enabled { background: #fae6e3; }
 .inspector .section-block { margin: 7px 0 0; padding: 0; border: 0; }
 .inspector .filepath { margin: 0 0 4px; }
 .source-preview, .edge-actions { font-size: 12px; }

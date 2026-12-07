@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "runes",
-  "version": "0.5.4",
+  "version": "0.5.6",
   "description": "Open Runes in the Codex sidebar to trace JavaScript and TypeScript features and review proposals.",
   "license": "MIT",
   "extensions": {

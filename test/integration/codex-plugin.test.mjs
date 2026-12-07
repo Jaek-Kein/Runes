@@ -49,6 +49,20 @@ test('the packaged CLI and viewer bridge analyze a project outside the Runes che
   assert.deepEqual(JSON.parse(snapshot.stdout).value.graph, graph);
 });
 
+test('a deletion handoff distinguishes removing a declaration from disconnecting one source site', () => {
+  const node = { id: 'card.gate', name: 'gate', role: 'func', file: 'api.ts' };
+  const edge = { source: 'login', target: node.id, kind: 'call' };
+  const site = { file: 'api.ts', line: 8, column: 4 };
+  const msg = change => {
+    const proposal = { id: 'saved', title: '삭제 제안', changes: [change] };
+    return readMessage(proposalGraphMessage('root', undefined, { nodes: [node] }, [proposal], proposal)).graph;
+  };
+  const base = { proposalId: 'saved', projectRoot: 'root' };
+  assert.deepEqual(msg({ op: 'remove-node', ...node }), { ...base, removedNodes: [node] });
+  assert.deepEqual(msg({ op: 'remove-edge', ...edge, site: { ...site, anchor: 'stored' }, retained: { before: 0, hash: 'internal' } }),
+    { ...base, removedEdges: [{ ...edge, site }] });
+});
+
 test('Codex sidebar and thread entrypoints serve an MCP App and use its project scope', async t => {
   const client = new Client({ name: 'runes-test', version: '1' });
   t.after(() => client.close());

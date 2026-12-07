@@ -125,7 +125,9 @@ export function bindCanvasInput(canvas, actions) {
     )
       return;
     const item = itemAt(event.target);
-    if (event.key === 'Enter' && item) actions.pick(item);
+    if (['Delete', 'Backspace'].includes(event.key) && canvas.contains(event.target)) {
+      if (!event.repeat && !event.isComposing && !gesture) actions.remove(item);
+    } else if (event.key === 'Enter' && item) actions.pick(item);
     else if (event.key === 'Enter' && event.target === canvas && actions.mode() === 'cursor') {
       actions.createCard({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 });
     }

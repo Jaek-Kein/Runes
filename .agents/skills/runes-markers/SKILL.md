@@ -58,5 +58,6 @@ When a Runes handoff arrives in this chat, read the saved proposal before editin
 
 1. Run `runes proposal show <id> <root>`. Read the requested operations, referenced source ranges, history and current verification results.
 2. Claim an open proposal with `runes proposal claim <id> <root> --actor <name>`. Implement the requested behavior in the target repository, retaining existing explicit IDs and marking new boundaries identified in the proposal.
+   For a node removal, delete the declaration and its marker and update callers and imports. For an edge removal with a site, change the selected source occurrence and preserve both declarations and other occurrences of that relationship. A derived HTTP endpoint disappears when its last request is removed.
 3. Run the target project's relevant behavior checks, full marker validation and `runes proposal verify <id> <root>`. Inspect each unmatched check. Report any requirement that remains partial, inferred or blocked.
 4. Run `runes proposal submit <id> <root> --actor <name> --note "<changes and test results>"`. The developer reviews the implementation and the per-change evidence in the viewer.

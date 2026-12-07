@@ -57,7 +57,7 @@ function route(a, b, out, into, self, tip) {
 // # £createSidebarCanvas.component id=workspace.sidebar-canvas feature=workspace
 export function createSidebarCanvas(
   canvas,
-  { select, attachSource, connectionProblem, saveConnection, saveCard, canInsert, saveInsertion, edit }
+  { select, attachSource, connectionProblem, saveConnection, saveCard, canInsert, saveInsertion, removalAction, saveRemoval, edit }
 ) {
   const world = svg('g'),
     defs = svg('defs'),
@@ -112,7 +112,7 @@ export function createSidebarCanvas(
     draft,
     saving,
     hint = '';
-  let highlightedCall, insertionPending;
+  let highlightedCall, insertionPending, removalPending;
   const placements = cardPlacements();
   const face = svg('svg', { class: 'node-card', 'data-change': 'add', viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' });
   face.append(...cardFace('func', true));
@@ -320,6 +320,7 @@ export function createSidebarCanvas(
     row.append(el('h2', '', title), close);
     sheet.replaceChildren(row);
     sheet.hidden = false;
+    return row;
   }
   function inspect(node, edge, inPreview) {
     if (draft) return;
@@ -330,7 +331,32 @@ export function createSidebarCanvas(
       return;
     }
     const name = (id) => nodes.get(id)?.node.name ?? id;
-    header(node?.name ?? name(edge.source) + ' → ' + name(edge.target), () => select(undefined));
+    const heading = header(node?.name ?? name(edge.source) + ' → ' + name(edge.target), () => select(undefined));
+    const removal = removalAction(node, edge);
+    if (removal) {
+      const remove = button(removal.label, async () => {
+        if (removalPending) return;
+        if (removal.discard && !remove.dataset.confirm) {
+          remove.dataset.confirm = 'true';
+          remove.textContent = '취소 확정';
+          status(removal.detail);
+          return;
+        }
+        remove.disabled = true;
+        removalPending = removal;
+        try {
+          await saveRemoval(removal);
+        } catch (error) {
+          if (remove.isConnected) status(error.message);
+        } finally {
+          removalPending = undefined;
+          remove.disabled = false;
+        }
+      }, 'remove-selection');
+      remove.dataset.remove = '';
+      remove.title = removal.detail + ' (Delete)';
+      heading.lastElementChild.before(remove);
+    }
     if (node) {
       const { incoming, outgoing } = nodes.get(node.id);
       const sites = el('div', 'call-list');
@@ -358,8 +384,7 @@ export function createSidebarCanvas(
         more.append(el('summary', '', '연결 편집'));
         for (const [action, label] of [
           ['reconnect', '다시 연결'],
-          ['insert', '단계 삽입'],
-          ['remove', '연결 삭제']
+          ['insert', '단계 삽입']
         ])
           more.append(button(label, () => edit({ action, edge })));
         sheet.append(more);
@@ -514,6 +539,11 @@ export function createSidebarCanvas(
   const input = bindCanvasInput(canvas, {
     mode: () => mode,
     pick,
+    remove(item) {
+      if (draft || removalPending) return;
+      if (item && (selection?.type !== item.type || selection.key !== item.key)) select(item);
+      if (!sheet.hidden) sheet.querySelector('[data-remove]')?.click();
+    },
     createCard: point => {
       cancel();
       select(undefined);

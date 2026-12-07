@@ -40,7 +40,7 @@ export function insertStepChange(edge, via) {
 }
 // Older servers store a whole-relationship insertion as three ordinary graph changes.
 export function relationshipInsertion(changes) {
-  const edges = changes.filter(c => c.op !== 'add-node');
+  const edges = changes.filter(c => !('id' in c));
   const [removed, into, onward] = edges;
   if (edges.length === 3 && removed.op === 'remove-edge' && into.op === 'add-edge' && onward.op === 'add-edge' &&
       into.kind === 'call' && onward.kind === removed.kind && into.source === removed.source &&
@@ -50,6 +50,8 @@ export function relationshipInsertion(changes) {
 }
 export function changeText(change) {
   if (change.op === 'add-node') return `Add ${change.id} [${change.role}]`;
+  if (change.op === 'remove-node') return `Remove ${change.name} [${change.role}] · ${change.file}`;
+  if (change.op === 'remove-edge' && change.site) return `Remove ${change.kind} · ${change.source} → ${change.target} · ${change.site.file}:${change.site.line}:${change.site.column}`;
   if (change.op === 'insert-step') return `${change.source} → ${change.via} → ${change.target} · ${change.site.file}:${change.site.line}:${change.site.column}`;
   return `${change.op === 'add-edge' ? 'Add' : 'Remove'} ${change.kind} · ${change.source} → ${change.target}`;
 }

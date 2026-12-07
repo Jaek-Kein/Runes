@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { link, lstat, mkdir, open, readdir, readFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import type { FlowGraph, GraphEdge } from './graph.js';
+import { declarationRemains, retainedSites, type FlowGraph, type GraphEdge } from './graph.js';
 import { MARKER_ROLES, type MarkerRole } from './types.js';
 
 const edgeKinds = ['call', 'render', 'event', 'request', 'read', 'write'] as const;
@@ -11,8 +11,11 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 export type ProposalStatus = (typeof statuses)[number];
 export type Change =
   | { op: 'add-node'; id: string; role: MarkerRole; name?: string }
+  | { op: 'remove-node'; id: string; role: MarkerRole; name: string; file: string }
   | { op: 'insert-step'; source: string; target: string; via: string; kind: 'call' | 'request'; site: { file: string; line: number; column: number; anchor: string } }
-  | { op: 'add-edge' | 'remove-edge'; source: string; target: string; kind: GraphEdge['kind'] };
+  | { op: 'add-edge'; source: string; target: string; kind: GraphEdge['kind'] }
+  | { op: 'remove-edge'; source: string; target: string; kind: GraphEdge['kind'];
+      site?: { file: string; line: number; column: number; anchor?: string }; retained?: { before: number; hash: string } };
 
 export interface Verification {
   state: 'matched' | 'partial' | 'unmatched' | 'blocked';
@@ -82,6 +85,28 @@ function slugField(value: unknown, name: string): string {
 }
 
 function parseChange(input: unknown): Change {
+  if (input && typeof input === 'object' && 'op' in input && input.op === 'remove-node') {
+    const { id, role, name, file } = record(input, ['op', 'id', 'role', 'name', 'file']);
+    return { op: 'remove-node', id: slugField(id, 'id'), role: oneOf(role, MARKER_ROLES, 'role'),
+      name: field(name, 'name'), file: field(file, 'file', 4096) };
+  }
+  if (input && typeof input === 'object' && 'op' in input && input.op === 'remove-edge' && 'site' in input) {
+    const change = record(input, ['op', 'source', 'target', 'kind', 'site', 'retained']);
+    const { file, line, column, anchor } = record(change.site, ['file', 'line', 'column', 'anchor']);
+    if (typeof line !== 'number' || !Number.isSafeInteger(line) || line < 1 ||
+        typeof column !== 'number' || !Number.isSafeInteger(column) || column < 1 ||
+        (anchor !== undefined && (typeof anchor !== 'string' || !/^[a-f0-9]{64}$/.test(anchor)))) throw new ProposalError('Invalid edge site.');
+    const result: Extract<Change, {op: 'remove-edge'}> = { op: 'remove-edge', source: field(change.source, 'source', 4096),
+      target: field(change.target, 'target', 4096), kind: oneOf(change.kind, edgeKinds, 'kind'),
+      site: { file: field(file, 'file', 4096), line, column, ...(anchor && { anchor }) } };
+    if (change.retained !== undefined) {
+      const { before, hash } = record(change.retained, ['before', 'hash']);
+      if (typeof before !== 'number' || !Number.isSafeInteger(before) || before < 0 ||
+        typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) throw new ProposalError('Invalid retained sites.');
+      result.retained = { before, hash };
+    }
+    return result;
+  }
   if (input && typeof input === 'object' && 'op' in input && input.op === 'insert-step') {
     const change = record(input, ['op', 'source', 'target', 'via', 'kind', 'site']);
     const { file, line, column, anchor } = record(change.site, ['file', 'line', 'column', 'anchor']);
@@ -113,7 +138,7 @@ function parseIntent(input: unknown): Intent {
   const parsed = changes.map(parseChange);
   const expectations = new Set<string>();
   for (const change of parsed) {
-    const key = JSON.stringify(change.op === 'add-node' ? [change.id] : change.op === 'insert-step'
+    const key = JSON.stringify('id' in change ? [change.id] : change.op === 'insert-step'
       ? [change.source, change.site.anchor] : [change.source, change.kind, change.target]);
     if (expectations.has(key)) throw new ProposalError('Each node or relationship can have only one requested change.');
     expectations.add(key);
@@ -125,17 +150,40 @@ function parseIntent(input: unknown): Intent {
 function validateReferences(intent: Intent, graph: FlowGraph) {
   const existing = new Map(graph.nodes.map(node => [node.id, node]));
   const added = new Set(intent.changes.flatMap(change => change.op === 'add-node' ? [change.id] : []));
+  const removed = new Set(intent.changes.flatMap(change => change.op === 'remove-node' ? [change.id] : []));
   for (const change of intent.changes) {
     if (change.op === 'add-node') continue;
+    if (change.op === 'remove-node') {
+      const node = existing.get(change.id);
+      if (node?.identity !== 'explicit' || node.name !== change.name || node.role !== change.role || node.file !== change.file)
+        throw new ProposalError('The selected declaration changed. Refresh the map and select it again.', 409);
+      continue;
+    }
     for (const id of change.op === 'insert-step' ? [change.source, change.via, change.target] : [change.source, change.target]) {
       if (!existing.has(id) && !added.has(id)) throw new ProposalError(`Unknown node "${id}". Include a node addition for the new declaration.`);
       if (existing.get(id)?.identity === 'location') throw new ProposalError(`Assign a durable marker ID to "${id}" before proposing changes.`);
+      if (removed.has(id)) throw new ProposalError('A removed declaration cannot be an endpoint of a separate relationship change.');
     }
     if (change.op === 'insert-step' && !graph.edges.some(e => e.kind === change.kind && e.certainty === 'verified'
       && e.source === change.source && e.target === change.target && e.callSite === change.site.anchor
       && e.file === change.site.file && e.range.start.line === change.site.line && e.range.start.column === change.site.column))
       throw new ProposalError('The selected call site changed. Refresh the map and select it again.', 409);
+    if (change.op === 'remove-edge' && change.site) {
+      const site = change.site;
+      const peers = matchingEdges(graph, change);
+      const index = peers.findIndex(e => e.file === site.file && e.range.start.line === site.line &&
+        e.range.start.column === site.column && (!site.anchor || e.callSite === site.anchor));
+      const source = existing.get(change.source);
+      const hash = index >= 0 && source && retainedSites(graph, source, peers.slice(0, index), peers.slice(index + 1));
+      if (!hash) throw new ProposalError('The selected connection changed. Refresh the map and select it again.', 409);
+      change.retained = { before: index, hash };
+    }
   }
+}
+
+function matchingEdges(graph: FlowGraph, change: {source: string; target: string; kind: GraphEdge['kind']}) {
+  return graph.edges.filter(e => e.source === change.source && e.target === change.target && e.kind === change.kind)
+    .sort((a, b) => a.range.start.offset - b.range.start.offset);
 }
 
 // # £verifyChanges.func id=runes.verify-proposal feature=collaboration
@@ -145,6 +193,13 @@ export function verifyChanges(changes: Change[], graph: FlowGraph): Verification
     detail: `Source analysis is blocked by ${error.code} in ${error.file}: ${error.message}` })) };
   const nodes = new Map(graph.nodes.map(node => [node.id, node]));
   const checks = changes.map(change => {
+    if (change.op === 'remove-node') {
+      if (nodes.has(change.id)) return { met: false, detail: `Declaration "${change.id}" is still in the graph.` };
+      const remains = declarationRemains(graph, change.file, change.name);
+      const met = remains === false && !graph.diagnostics.some(d => d.file === change.file);
+      return { met, detail: met ? `Removed "${change.id}" and its declaration in ${change.file}.` :
+        `Could not confirm removal of the declaration "${change.name}" in ${change.file}.` };
+    }
     if (change.op === 'add-node') {
       const node = nodes.get(change.id);
       const met = node?.identity === 'explicit' && node.role === change.role && (!change.name || node.name === change.name);
@@ -169,7 +224,13 @@ export function verifyChanges(changes: Change[], graph: FlowGraph): Verification
     // request also removes that endpoint from the new graph.
     const removedEndpoint = change.op === 'remove-edge' && change.kind === 'request' && change.target.startsWith('endpoint:') && change.target.includes(' ');
     if (!source || (!target && !removedEndpoint)) return { met: false, detail: `Cannot check relationship: missing node "${source ? change.target : change.source}".` };
-    const candidates = graph.edges.filter(edge => edge.kind === change.kind && edge.source === change.source && edge.target === change.target);
+    const candidates = matchingEdges(graph, change);
+    if (change.op === 'remove-edge' && change.site) {
+      const baseline = change.retained;
+      const met = Boolean(baseline && !graph.diagnostics.some(d => d.file === source.file || d.file === target?.file) &&
+        retainedSites(graph, source, candidates.slice(0, baseline.before), candidates.slice(baseline.before)) === baseline.hash);
+      return { met, detail: `${met ? 'Verified removal of' : 'Could not confirm removal of'} the selected ${change.kind} at ${change.site.file}:${change.site.line}:${change.site.column} with the other sites retained.` };
+    }
     const verified = candidates.find(edge => edge.certainty === 'verified');
     if (verified) return { met: change.op === 'add-edge', detail: `Found ${change.kind} in ${verified.file}:${verified.range.start.line}.` };
     if (candidates.length) return { met: false, detail: 'Only inferred evidence is available for this relationship.' };
@@ -282,13 +343,13 @@ export async function writeDelivery(root: string, id: string, delivery: Delivery
 
 async function loadProposal(dir: string, id: string, graph: FlowGraph): Promise<Proposal> {
   let initial: unknown;
-  for (const version of [1, 2, 3]) {
+  for (const version of [1, 2, 3, 4]) {
     try { initial = await readEntry(initialEntryPath(dir, id, version)); break; }
     catch (error) { if (!fsCode(error, 'ENOENT')) throw error; }
   }
   if (initial === undefined) throw new ProposalError(`Proposal not found: ${id}.`, 404);
   const { version, intent, entry } = record(initial, ['version', 'intent', 'entry']);
-  if (version !== 1 && version !== 2 && version !== 3) throw new Error(`Unsupported proposal version for ${id}.`);
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4) throw new Error(`Unsupported proposal version for ${id}.`);
   const parsed = parseIntent(intent);
   const first = historyEntry(entry);
   const history = [first];
@@ -312,7 +373,7 @@ export async function getProposal(root: string, id: string, graph: FlowGraph): P
 export async function listProposals(root: string, graph: FlowGraph): Promise<Proposal[]> {
   const dir = await storeDirectory(root, false);
   if (!dir) return [];
-  const ids = (await readdir(dir)).filter(name => /\.00000000(?:\.v[23])?\.json$/.test(name)).map(name => name.split('.')[0]!).filter(id => uuid.test(id));
+  const ids = (await readdir(dir)).filter(name => /\.00000000(?:\.v[234])?\.json$/.test(name)).map(name => name.split('.')[0]!).filter(id => uuid.test(id));
   const proposals = await Promise.all(ids.map(id => loadProposal(dir, id, graph)));
   return proposals.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
 }
@@ -326,7 +387,8 @@ export async function createProposal(root: string, input: unknown, graph: FlowGr
   const entry: HistoryEntry = { at: new Date().toISOString(), actor: 'developer', status: 'open' };
   // Older readers enumerate only formats they can verify.
   const steps = intent.changes.filter(c => c.op === 'insert-step');
-  const version = steps.some(c => c.kind === 'request') ? 3 : steps.length ? 2 : 1;
+  const hasDeletion = intent.changes.some(c => c.op === 'remove-node' || (c.op === 'remove-edge' && c.site));
+  const version = hasDeletion ? 4 : steps.some(c => c.kind === 'request') ? 3 : steps.length ? 2 : 1;
   const initialPath = initialEntryPath(dir, id, version);
   if (!await publishRecord(dir, initialPath, { version, intent, entry })) throw new ProposalError('Proposal ID already exists.', 409);
   return loadProposal(dir, id, graph);
