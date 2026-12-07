@@ -8,16 +8,18 @@ Runes는 코딩 에이전트와 함께 JavaScript·TypeScript 앱을 만드는 �
 
 ## Aftertone 시연
 
-샘플은 재생되는데 곡 제목이 보이지 않습니다. 재생 버튼에서 시작해 Runes로 코드를 따라가고, 제목을 표시할 자리를 그래프에 그려 Codex에 전달합니다. 마지막에 버튼을 다시 누르면 실제 신스 소리와 함께 **저녁의 파형**이 뜹니다.
+샘플은 재생되는데 곡 제목이 보이지 않습니다. 재생 버튼에서 시작해 Runes로 코드를 따라가고, 제목을 표시할 자리를 그래프에 그려 Codex에 전달합니다. 버튼을 다시 누르면 신스 소리와 함께 **저녁의 파형**이 뜹니다.
 
-https://github.com/user-attachments/assets/96de3a4d-82f0-4181-b71b-c7695b67687b
+**1분 03초**부터는 같은 예제가 Codex용 Runes 사이드 패널로 이어집니다. 화살표를 눌러 `showTrack()` 호출 위치를 확인하고, 빈 곳을 두 번 눌러 만든 `hasTrackTitle` 카드를 그 화살표에 끼운 뒤 변경 제안을 채팅으로 보냅니다.
+
+https://github.com/user-attachments/assets/29b5ced1-caf6-46a7-a7d4-ea6a4c7f0c6c
 
 [한국어 MP4](docs/media/runes-aftertone-demo.mp4) · [English demo](README.md#watch-the-aftertone-demo) · [Aftertone 예제 열기](examples/aftertone)
 
 <details>
 <summary>인계 장면은 어떻게 촬영했나요?</summary>
 
-Runes에서 실제 Codex 큐를 통해 시연 전용 대화로 제안을 보냈습니다. 이 대화에는 로컬 모의 모델을 연결했습니다. 편집 장면에서는 예제 소스 두 곳을 바꾸는 과정을 재현했고, 뷰어가 저장된 파일을 다시 읽어 결과를 검증했습니다.
+첫 제안은 실제 Codex 큐를 통해 로컬 모의 모델을 연결한 시연용 대화로 보냈습니다. 편집 장면에서는 예제 소스 두 곳을 바꾸는 과정을 재현했고, 뷰어가 저장된 파일을 읽어 결과를 검증했습니다. 마지막 장면은 설치된 Runes 플러그인으로 완성된 예제의 복사본을 열어 촬영했습니다. 촬영용 호스트가 채팅 메시지를 받아 실제 전송된 JSON에서 삭제할 연결을 보여줍니다.
 
 </details>
 

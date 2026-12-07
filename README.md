@@ -8,16 +8,18 @@ Runes is a local workspace for people building JavaScript and TypeScript apps wi
 
 ## Watch the Aftertone demo
 
-A small music page plays a sample but never shows its title. Watch the developer trace the play button in Runes, ask Codex to wire up the title, and press play again to see *Evening Waveform* appear. Turn on sound to hear the synth built into the page.
+A small music page plays a sample but never shows its title. Follow the play button from Runes to Codex and back, then hear the synth and see *Evening Waveform* appear.
 
-https://github.com/user-attachments/assets/f07f0b14-0e99-4768-a563-c4dfc817ac35
+At **0:59**, the demo continues in the Runes side panel for Codex. Follow the arrow to `showTrack()`, double-click to create a `hasTrackTitle` card, then drop it on the arrow and send the proposed change to chat.
+
+https://github.com/user-attachments/assets/8b414fed-77e2-4803-a82f-f3ab9e669aa5
 
 [English MP4](docs/media/runes-aftertone-demo-en.mp4) · [한국어 영상](README.ko.md#aftertone-시연) · [Try the Aftertone example](examples/aftertone)
 
 <details>
 <summary>How the handoff was recorded</summary>
 
-Runes sent the proposal through the real Codex queue to an isolated demo chat with a local model stub. The editing sequence recreates the two source changes. The viewer then checks them against the saved files.
+Runes sent the first proposal through the Codex queue to an isolated demo chat with a local model stub. The editing sequence recreates the two source changes. The viewer then checks them against the saved files. The final chapter runs the installed Runes plugin against a copy of the finished example. A recording host receives the chat message and displays the removed edge from its JSON payload.
 
 </details>
 
