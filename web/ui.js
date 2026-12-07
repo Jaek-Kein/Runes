@@ -11,8 +11,10 @@ export function button(label, callback, className = 'quiet') {
   return item;
 }
 let appTransport;
-export function useAppTransport(request) {
+export let appCanvas;
+export function useAppTransport(request, canvasFactory) {
   appTransport = request;
+  appCanvas = canvasFactory;
 }
 export function isAppWorkspace() {
   return Boolean(appTransport);

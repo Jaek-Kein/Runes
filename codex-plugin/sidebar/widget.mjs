@@ -1,11 +1,20 @@
 import { App } from '@modelcontextprotocol/ext-apps';
 import { useAppTransport } from '../../web/ui.js';
+import { createSidebarCanvas } from './canvas.mjs';
 
 const app = new App({ name: 'Runes', version: '1.0.0' }, {});
 const form = document.querySelector('#project-picker');
 const folder = form.elements.folder;
 const workspace = document.querySelector('main');
 const feedback = form.querySelector('output');
+const menu = document.querySelector('#panel-menu');
+const menuButton = document.querySelector('#panel-menu-button');
+document.querySelector('.topbar').append(menuButton);
+menu.append(document.querySelector('#tabs'), document.querySelector('.map-toolbar'), document.querySelector('#new-proposal'));
+document.querySelector('.map-pane').prepend(document.querySelector('#canvas-tools'), document.querySelector('#canvas-notice'));
+menu.addEventListener('click', event => {
+  if (event.target.closest('[data-view], #new-proposal, #search-results button')) menu.hidePopover();
+});
 let active, generation = 0;
 
 async function call(name, args) {
@@ -31,7 +40,7 @@ async function request(route, payload) {
   if (project !== active) throw new Error('The selected project changed.');
   return value;
 }
-useAppTransport(request);
+useAppTransport(request, createSidebarCanvas);
 const view = import('../../web/app.js');
 async function openProject(projectRoot, config) {
   const turn = ++generation;
@@ -45,6 +54,9 @@ async function openProject(projectRoot, config) {
     active = selected;
     folder.value = projectRoot;
     workspace.hidden = false;
+    menu.append(form);
+    menuButton.hidden = false;
+    menu.hidePopover();
     showAppProject(next, changed);
     feedback.textContent = '';
     form.querySelector('button').textContent = '열기 / 새로고침';
@@ -59,6 +71,7 @@ form.addEventListener('submit', event => {
 });
 document.querySelector('.brand').addEventListener('click', event => {
   event.preventDefault();
+  if (active) menu.showPopover();
   folder.focus();
 });
 app.ontoolresult = reply => {

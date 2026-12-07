@@ -39,7 +39,9 @@ export function scopedGraph(graph, feature, neighbors) {
 
 // Rank nodes by their dependencies. Break cycles deterministically so cyclic and
 // disconnected components remain selectable alongside ordinary entry-point flows.
-function layout(nodes, edges) {
+export function layout(nodes, edges, {
+  width: nodeWidth = W, height: nodeHeight = H, gapX = GAP_X, gapY = GAP_Y, alignParents = false
+} = {}) {
   const ids = [...new Set(nodes.map((n) => n.id))];
   const adjacent = new Map(ids.map((id) => [id, new Set()]));
   const degree = new Map(ids.map((id) => [id, 0]));
@@ -67,6 +69,24 @@ function layout(nodes, edges) {
   }
   const rows = [];
   for (const id of ids) (rows[rank.get(id)] ??= []).push(id);
+  if (alignParents) {
+    const parents = new Map(ids.map(id => [id, []]));
+    for (const [source, targets] of adjacent) {
+      for (const target of targets) if (rank.get(source) < rank.get(target)) parents.get(target).push(source);
+    }
+    // Place callees under their callers so crossing wires do not cover nearby call-site badges.
+    const centers = new Map();
+    for (const row of rows) {
+      const preferred = new Map(row.map((id, i) => {
+        const incoming = parents.get(id);
+        const center = incoming.length ? incoming.reduce((sum, parent) => sum + centers.get(parent), 0) / incoming.length
+          : (i + 0.5) / row.length;
+        return [id, center];
+      }));
+      row.sort((a, b) => preferred.get(a) - preferred.get(b));
+      row.forEach((id, i) => centers.set(id, (i + 0.5) / row.length));
+    }
+  }
   // Wrap disconnected nodes rather than producing a single unbounded horizontal row.
   const capacity = Math.max(3, Math.ceil(Math.sqrt(ids.length) * 1.1));
   const lines = rows.flatMap((row) => {
@@ -75,18 +95,18 @@ function layout(nodes, edges) {
     return chunks;
   });
   const columns = lines.reduce((max, row) => Math.max(max, row.length), 1);
-  const width = columns * (W + GAP_X) - GAP_X;
+  const width = columns * (nodeWidth + gapX) - gapX;
   const positions = new Map();
   lines.forEach((row, y) =>
     row.forEach((id, x) => {
-      const offset = ((columns - row.length) * (W + GAP_X)) / 2;
-      positions.set(id, { x: x * (W + GAP_X) + offset, y: y * (H + GAP_Y) });
+      const offset = ((columns - row.length) * (nodeWidth + gapX)) / 2;
+      positions.set(id, { x: x * (nodeWidth + gapX) + offset, y: y * (nodeHeight + gapY) });
     })
   );
-  return { positions, width, height: Math.max(H, lines.length * (H + GAP_Y) - GAP_Y) };
+  return { positions, width, height: Math.max(nodeHeight, lines.length * (nodeHeight + gapY) - gapY) };
 }
 
-function svg(tag, attrs = {}, text) {
+export function svg(tag, attrs = {}, text) {
   const element = document.createElementNS(SVG, tag);
   for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
   if (text !== undefined) element.textContent = text;

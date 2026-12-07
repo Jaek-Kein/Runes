@@ -1,6 +1,6 @@
 import { createGraphView, edgeKey, scopedGraph } from './graph.js';
 import { proposalComposer, renderProposals } from './proposals.js';
-import { api, button, el, isAppWorkspace } from './ui.js';
+import { api, appCanvas, button, el, isAppWorkspace } from './ui.js';
 import { createCodexHandoff, workspaceSelection } from './codex.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,7 +17,10 @@ let workspace,
   pending = false;
 const notes = new Map(),
   sourceCache = new Map();
-const graphView = createGraphView($('graph'), selectGraphItem);
+const graphView = appCanvas
+  ? appCanvas($('graph'), { select: selectGraphItem, attachSource, connectionProblem, saveConnection,
+      edit: options => openComposer({ ...options, feature: currentFeature() }) })
+  : createGraphView($('graph'), selectGraphItem);
 const openComposer = proposalComposer(
   () => workspace,
   async (id) => {
@@ -63,7 +66,7 @@ function attachSource(container, file, range, expanded = false) {
     loc = `${file}:${range.start.line}:${range.start.column}`;
   wrap.append(el('p', 'filepath', loc));
   const detail = el('details', 'source-preview'),
-    summary = el('summary', '', 'Source excerpt'),
+    summary = el('summary', '', appCanvas ? '소스 코드' : 'Source excerpt'),
     code = el('pre', '', 'Loading…');
   detail.append(summary, code);
   wrap.append(detail);
@@ -101,7 +104,7 @@ function attachSource(container, file, range, expanded = false) {
   }
 }
 function selectGraphItem(item) {
-  if (item.type === 'node' && fromNode) {
+  if (item?.type === 'node' && fromNode) {
     const target = scoped.nodes.find((node) => node.id === item.key);
     if (target?.identity === 'location') {
       reportError('A durable marker ID is required for the target.');
@@ -115,7 +118,30 @@ function selectGraphItem(item) {
   selection = item;
   graphView.highlight(selection);
   renderInspector();
-  if (matchMedia('(max-width: 700px)').matches) $('inspector').scrollIntoView({ block: 'start' });
+  if (!appCanvas && matchMedia('(max-width: 700px)').matches) $('inspector').scrollIntoView({ block: 'start' });
+}
+function connectionProblem(source, target) {
+  if (previewId) return '제안 미리보기를 닫고 연결하세요.';
+  if (![source, target].every(id => scoped.nodes.some(n => n.id === id && n.identity === 'explicit')))
+    return '연결하려면 양쪽 노드에 고유한 마커 ID가 필요합니다.';
+  if (source === target) return '다른 도착 노드를 선택하세요.';
+  const sameCall = edge => edge.source === source && edge.target === target && edge.kind === 'call';
+  if (scoped.edges.some(sameCall)) return '이미 연결된 호출입니다.';
+  if (workspace.proposals.some(p => ['open', 'in-progress', 'submitted'].includes(p.status)
+    && p.changes.some(c => c.op === 'add-edge' && sameCall(c)))) return '이 호출에 대한 연결 제안이 이미 있습니다.';
+}
+async function saveConnection(source, target) {
+  const problem = connectionProblem(source, target);
+  if (problem) throw new Error(problem);
+  const names = [source, target].map(id => scoped.nodes.find(n => n.id === id).name);
+  const feature = currentFeature();
+  const proposal = await api('/api/proposals', {
+    title: names.join(' → ').slice(0, 200), changes: [{ op: 'add-edge', source, target, kind: 'call' }],
+    ...(feature && { feature })
+  });
+  proposalId = previewId = proposal.id;
+  graphView.setMode('cursor');
+  await refresh();
 }
 function stopConnecting() {
   fromNode = undefined;
@@ -135,6 +161,10 @@ function renderInspector() {
   const pane = $('inspector'),
     node = selectedNode(),
     edge = selectedEdge();
+  if (appCanvas) {
+    graphView.inspect(node, edge, Boolean(previewId));
+    return;
+  }
   const heading = el('div', 'inspector-heading');
   heading.append(
     el('h2', '', 'Inspector'),
@@ -271,8 +301,8 @@ function renderFlow() {
   banner.hidden = !proposal;
   if (proposal) {
     banner.replaceChildren(
-      document.createTextNode('Proposal · ' + proposal.title),
-      button('Close preview', () => {
+      document.createTextNode((appCanvas ? '제안 · ' : 'Proposal · ') + proposal.title),
+      button(appCanvas ? '미리보기 닫기' : 'Close preview', () => {
         previewId = undefined;
         renderFlow();
       })
@@ -287,7 +317,7 @@ function renderFlow() {
   $('empty-map').hidden = scoped.nodes.length > 0;
   if (!selectedNode() && !selectedEdge()) {
     const initial = scoped.nodes.find((n) => n.role === 'entry') ?? scoped.nodes[0];
-    selection = initial && { type: 'node', key: initial.id };
+    selection = !appCanvas && initial ? { type: 'node', key: initial.id } : undefined;
   }
   if (fromNode && !scoped.nodes.some((n) => n.id === fromNode)) stopConnecting();
   graphView.draw(scoped);
@@ -367,6 +397,7 @@ function renderDiagnostics() {
 }
 function switchView(view) {
   activeView = view;
+  graphView.cancel?.();
   stopConnecting();
   for (const key of Object.keys(views)) {
     $(key + '-view').hidden = key !== view;
@@ -472,6 +503,8 @@ $('fit').addEventListener('click', graphView.fit);
 // Each app entrypoint owns its project selection and refreshes through the host.
 export function showAppProject(next, changed) {
   if (changed) {
+    graphView.reset?.();
+    if ($('composer').open) $('composer').close();
     workspace = codex = selection = proposalId = previewId = undefined;
     notes.clear();
     stopConnecting();

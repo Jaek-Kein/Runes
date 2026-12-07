@@ -5,3 +5,14 @@
   <button class="primary" type="submit">지도 열기</button>
   <output role="status"></output>
 </form>
+<button id="panel-menu-button" type="button" popovertarget="panel-menu" aria-label="워크스페이스 메뉴" title="워크스페이스 메뉴" hidden>•••</button>
+<div id="panel-menu" popover="auto"></div>
+<div id="canvas-tools" role="group" aria-label="캔버스 도구">
+  <button type="button" data-mode="cursor" aria-label="커서" aria-keyshortcuts="V" aria-pressed="true" title="커서 (V) · 노드 이동, 빈 곳을 끌어 화면 이동">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 3 14 11-7 1.2L9 22Z"/></svg>
+  </button>
+  <button type="button" data-mode="arrow" aria-label="화살표" aria-keyshortcuts="A" aria-pressed="false" title="화살표 (A) · 노드 사이를 끌어 호출 제안">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M8 5h11v11"/></svg>
+  </button>
+</div>
+<output id="canvas-notice" hidden></output>

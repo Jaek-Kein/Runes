@@ -11,9 +11,9 @@ import { analyzeProject } from '../../src/project.ts';
 import { createProposal, listProposals, updateProposal } from '../../src/proposals.ts';
 import { projectSessions, sendProposal } from '../../src/handoff.ts';
 
-const uri = 'ui://runes/workspace-v2.html';
 const directory = path.dirname(path.resolve(process.argv[1]));
 const manifest = JSON.parse(readFileSync(path.join(directory, '../../../plugin.json'), 'utf8'));
+const uri = 'ui://runes/workspace-' + manifest.version + '.html';
 const logo = readFileSync(path.join(directory, '../../../assets/icon.png')).toString('base64');
 const icons = [{ src: 'data:image/png;base64,' + logo, mimeType: 'image/png' }];
 const server = new McpServer({ name: 'runes', title: 'Runes', version: manifest.version, icons });
@@ -69,7 +69,7 @@ registerAppTool(server, 'open_map', {
       if (item.uri.startsWith('file:')) folders.push(fileURLToPath(item.uri));
     }
   }
-  return result({ projectRoot, config, folders }, 'Runes');
+  return result({ projectRoot, config, folders }, 'Runes ' + manifest.version);
 });
 
 server.registerTool('read_workspace', {

@@ -43,6 +43,8 @@ test('Codex sidebar and thread entrypoints serve an MCP App and use its project 
   assert.equal(contents[0]._meta['openai/ui'].preferredDisplayMode, 'fullscreen');
   assert.ok(contents[0]._meta['openai/ui'].availableDisplayModes.includes('fullscreen'));
   assert.ok(contents[0].text.includes('id="graph"'));
+  const toolbar = contents[0].text.match(/<div id="canvas-tools"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+  assert.deepEqual([...toolbar.matchAll(/<button[^>]+data-mode="([^"]+)"/g)].map(match => match[1]), ['cursor', 'arrow']);
   const open = await client.callTool({ name: 'open_map', arguments: {} });
   assert.ok(!open.isError);
   const call = (name, args) => client.callTool({ name, arguments: { projectRoot: root, ...args } });
