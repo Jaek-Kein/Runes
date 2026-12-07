@@ -11,7 +11,7 @@ import { analyzeProject } from '../../src/project.ts';
 import { createProposal, listProposals, updateProposal } from '../../src/proposals.ts';
 import { projectSessions, sendProposal } from '../../src/handoff.ts';
 
-const uri = 'ui://runes/workspace-v1.html';
+const uri = 'ui://runes/workspace-v2.html';
 const directory = path.dirname(path.resolve(process.argv[1]));
 const manifest = JSON.parse(readFileSync(path.join(directory, '../../../plugin.json'), 'utf8'));
 const logo = readFileSync(path.join(directory, '../../../assets/icon.png')).toString('base64');
@@ -45,7 +45,11 @@ async function scope({ projectRoot, config }) {
 registerAppResource(server, 'Runes workspace', uri, {}, async () => ({
   contents: [{
     uri, mimeType: RESOURCE_MIME_TYPE, text: await readFile(path.join(directory, 'sidebar.html'), 'utf8'),
-    _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] } } },
+    _meta: {
+      ui: { csp: { connectDomains: [], resourceDomains: [] } },
+      // In a Codex chat, fullscreen mounts the widget in the conversation's side panel.
+      'openai/ui': { availableDisplayModes: ['fullscreen', 'inline'], preferredDisplayMode: 'fullscreen' },
+    },
   }],
 }));
 

@@ -5,6 +5,6 @@ description: Open the Runes MCP App from the Codex sidebar or as an app tab in t
 
 # Open the Runes flow map
 
-Call the installed Runes MCP server's `open_map` tool with the absolute `projectRoot` of the current project or named example. Pass the optional project-relative `config` when specified in the request or project desktop settings. The tool returns the Runes app view.
+To show the map beside the current chat, call the installed Runes MCP server's `open_map` tool with the absolute `projectRoot` of the current project or named example. Pass the optional project-relative `config` when specified in the request or project desktop settings. The app requests the chat's side panel and loads the supplied folder.
 
-For direct navigation, the app has a global sidebar entry and a conversation app-tab entry, both titled **Runes**. If the host has not loaded the tool, offer the native app link `codex://plugins/runes@runes-local/app/open_map` and report the discovery state. A request for the native app should stay inside that surface.
+Users can also select **Runes** from the current chat's panel tab menu. If the host has not loaded the tool, report its discovery state and point to the chat's panel tab menu. The global sidebar entry opens the standalone Runes workspace.

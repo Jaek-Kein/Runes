@@ -40,6 +40,8 @@ test('Codex sidebar and thread entrypoints serve an MCP App and use its project 
   assert.deepEqual(entry._meta['openai/ui'].entrypoints, [{ type: 'global' }, { type: 'thread' }]);
   const { contents } = await client.readResource({ uri: entry._meta.ui.resourceUri });
   assert.equal(contents[0].mimeType, 'text/html;profile=mcp-app');
+  assert.equal(contents[0]._meta['openai/ui'].preferredDisplayMode, 'fullscreen');
+  assert.ok(contents[0]._meta['openai/ui'].availableDisplayModes.includes('fullscreen'));
   assert.ok(contents[0].text.includes('id="graph"'));
   const open = await client.callTool({ name: 'open_map', arguments: {} });
   assert.ok(!open.isError);

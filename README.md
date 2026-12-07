@@ -56,7 +56,7 @@ For the interactive browser workspace, install stable Rust, Cargo and a native l
 
 ## Try the local Codex plugin
 
-Choose **Runes** in the Codex desktop sidebar or add **Runes** as a conversation app tab. Enter a local project folder to explore the flow map, source, and proposals. Use the folder form to refresh after editing project files. [Open the Runes app](codex://plugins/runes@runes-local/app/open_map)
+In a Codex desktop chat, ask “Open Runes for this project beside this chat.” Runes opens the project map in the chat’s right panel. You can also add **Runes** from the chat’s panel tab menu and choose a project folder. Use the folder form to refresh after editing files. The left sidebar opens the [standalone Runes workspace](codex://plugins/runes@runes-local/app/open_map).
 
 To package the local plugin, use Node.js 22+, Rust, Cargo, and a native linker. Run these commands from the checkout with a Codex CLI that supports `codex plugin`. The package includes a viewer for the build machine's OS and architecture. The installed plugin requires Node.js 22+.
 
