@@ -1,4 +1,4 @@
-import { api, button, changeText, el } from './ui.js';
+import { api, button, changeText, el, insertStepChange } from './ui.js';
 import { edgeKey } from './graph.js';
 import { renderCodexHandoff } from './codex.js';
 
@@ -112,14 +112,15 @@ export function proposalComposer(getWorkspace, onCreated) {
     const graph = getWorkspace().graph,
       durable = new Set(nodes().map(([id]) => id));
     const unique = new Map();
+    const key = edge => action.value === 'insert' && edge.callSite ? edgeKey(edge) : JSON.stringify([edge.source, edge.target, edge.kind]);
     for (const edge of graph.edges) {
       if (durable.has(edge.source) && durable.has(edge.target))
-        unique.set(JSON.stringify([edge.source, edge.target, edge.kind]), edge);
+        unique.set(key(edge), edge);
     }
     // Keep the selected evidence site when several sites support one relationship.
     if (initial.edge)
       unique.set(
-        JSON.stringify([initial.edge.source, initial.edge.target, initial.edge.kind]),
+        key(initial.edge),
         initial.edge
       );
     return [...unique.values()];
@@ -138,7 +139,7 @@ export function proposalComposer(getWorkspace, onCreated) {
       controls.edge = selectField(
         fields,
         'Existing connection',
-        edges.map((e) => [edgeKey(e), describeEdge(e)]),
+        edges.map((e) => [edgeKey(e), describeEdge(e) + (action.value === 'insert' && e.callSite ? ` · ${e.file}:${e.range.start.line}:${e.range.start.column}` : '')]),
         current && edgeKey(current)
       );
       controls.edge.addEventListener('change', () => {
@@ -210,6 +211,8 @@ export function proposalComposer(getWorkspace, onCreated) {
     }
     if (action.value === 'insert') {
       const node = newNodeChange();
+      if (edge.callSite && controls.before.value === 'call' && controls.after.value === 'call')
+        return [node, insertStepChange(edge, node.id)];
       changes.push(
         node,
         { op: 'add-edge', source: edge.source, target: node.id, kind: controls.before.value },

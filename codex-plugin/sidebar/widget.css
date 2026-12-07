@@ -83,6 +83,9 @@ main { display: flex; flex: 1; flex-direction: column; min-height: 0; width: 100
 .call-site:is(.selected,:focus,:hover) rect { fill: #e3f1e6; stroke: #4c805c; }
 .call-site[data-change=add] rect, .call-site[data-change=remove] rect { fill: #f5edf8; stroke: #b49abe; }
 .draft-wire { fill: none; stroke: #87549a; stroke-width: 2; stroke-dasharray: 5 4; pointer-events: none; }
+#canvas-notice { pointer-events: none; }
+.edge.insert-target .wire { stroke: #89549b; stroke-dasharray: 2 4; opacity: .45; }
+.call-site.insert-target rect { fill: #f2e5f5; stroke: #87549a; }
 .map-footer { left: 12px; right: 12px; bottom: 10px; }
 .canvas-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #65776b; font: 11px var(--mono); }
 .zoom-tools { flex: none; }

@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { createHash } from 'node:crypto';
 import { analyzeProject, type ScanOptions } from './project.js';
 import { rangeOf } from './marker.js';
 import type { Diagnostic, MarkerNode, SourceRange } from './types.js';
@@ -21,6 +22,35 @@ export interface GraphEdge {
   certainty: 'verified' | 'inferred';
   file: string;
   range: SourceRange;
+  callSite?: string;
+  callEndOffset?: number;
+}
+
+// Hash the caller on either side of the selected call. Replacing that call or moving
+// the whole declaration keeps the anchor; replacing a neighboring call does not.
+// Snapshot incremental hashes so a long function with many calls is scanned twice.
+function anchorCalls(text: string, owner: GraphNode, calls: { edge: GraphEdge; end: number }[]) {
+  const start = owner.declaration.start.offset;
+  const bytes = Buffer.from(text.slice(start, owner.declaration.end.offset), 'utf16le');
+  function prefixes(offsets: number[]) {
+    const hashes = new Map<number, string>(), hash = createHash('sha256');
+    let previous = 0;
+    for (const offset of [...new Set(offsets)].sort((a, b) => a - b)) {
+      hash.update(bytes.subarray(previous, offset));
+      hashes.set(offset, hash.copy().digest('hex'));
+      previous = offset;
+    }
+    return hashes;
+  }
+  const left = ({ edge }: typeof calls[number]) => 2 * (edge.range.start.offset - start);
+  const right = ({ end }: typeof calls[number]) => bytes.length - 2 * (end - start);
+  const before = prefixes(calls.map(left));
+  bytes.reverse();
+  const after = prefixes(calls.map(right));
+  for (const call of calls) {
+    call.edge.callSite = createHash('sha256').update(before.get(left(call))!).update(after.get(right(call))!).digest('hex');
+    call.edge.callEndOffset = call.end;
+  }
 }
 
 export interface FlowGraph {
@@ -191,9 +221,15 @@ export async function buildGraph(root = '.', options: ScanOptions = {}): Promise
 
   const endpoints = new Map<string, GraphNode>();
   for (const [file, source] of sources) {
+    const calls = new Map<GraphNode, { edge: GraphEdge; end: number }[]>();
     const evidence = (node: ts.Node) => rangeOf(source, node.getStart(source), node.end);
     const connect = (owner: GraphNode, dest: GraphNode, kind: GraphEdge['kind'], node: ts.Node, certainty: GraphEdge['certainty'] = 'verified') => {
-      graph.edges.push({ source: owner.id, target: dest.id, kind, certainty, file, range: evidence(node) });
+      const edge = { source: owner.id, target: dest.id, kind, certainty, file, range: evidence(node) };
+      graph.edges.push(edge);
+      if (kind === 'call' && certainty === 'verified') {
+        if (!calls.has(owner)) calls.set(owner, []);
+        calls.get(owner)!.push({ edge, end: node.parent.end });
+      }
     };
     function request(owner: GraphNode, node: ts.CallExpression) {
       const first = node.arguments[0];
@@ -262,6 +298,7 @@ export async function buildGraph(root = '.', options: ScanOptions = {}): Promise
       ts.forEachChild(node, child => visit(child, owner, eventCallback));
     }
     visit(source);
+    for (const [owner, edges] of calls) anchorCalls(source.text, owner, edges);
   }
   graph.diagnostics.sort((a, b) => a.file.localeCompare(b.file, 'en') || a.range.start.offset - b.range.start.offset || a.code.localeCompare(b.code, 'en'));
   return graph;

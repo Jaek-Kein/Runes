@@ -56,6 +56,8 @@
         "target": { "$ref": "#/definitions/text" },
         "kind": { "enum": ["call", "render", "event", "request", "read", "write"] },
         "certainty": { "enum": ["verified", "inferred"] },
+        "callSite": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "callEndOffset": { "type": "integer", "minimum": 0 },
         "file": { "$ref": "#/definitions/text" },
         "range": { "$ref": "#/definitions/range" }
       }

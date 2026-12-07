@@ -10,7 +10,8 @@ const help = `Usage:
 Outputs JSON. verify exits 0 for matched expectations and 1 for differences or blocked analysis.`;
 
 function context(proposal: Proposal, graph: FlowGraph) {
-  const ids = new Set(proposal.changes.flatMap(change => change.op === 'add-node' ? [change.id] : [change.source, change.target]));
+  const ids = new Set(proposal.changes.flatMap(change => change.op === 'add-node' ? [change.id] :
+    change.op === 'insert-step' ? [change.source, change.via, change.target] : [change.source, change.target]));
   const nodes = graph.nodes.filter(node => ids.has(node.id));
   const edges = graph.edges.filter(edge => ids.has(edge.source) || ids.has(edge.target));
   const files = [...new Set([...nodes.map(node => node.file), ...edges.map(edge => edge.file)])].sort();

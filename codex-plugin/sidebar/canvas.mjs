@@ -50,7 +50,7 @@ function route(a, b, out, into, self, tip) {
 // # £createSidebarCanvas.component id=workspace.sidebar-canvas feature=workspace
 export function createSidebarCanvas(
   canvas,
-  { select, attachSource, connectionProblem, saveConnection, saveCard, edit }
+  { select, attachSource, connectionProblem, saveConnection, saveCard, canInsert, saveInsertion, edit }
 ) {
   const world = svg('g'),
     defs = svg('defs'),
@@ -59,6 +59,10 @@ export function createSidebarCanvas(
     badges = svg('g'),
     cards = svg('g');
   const preview = svg('path', { class: 'draft-wire', 'marker-end': 'url(#draft-tip)', hidden: '' });
+  const insertion = svg('g', { class: 'insertion-preview', hidden: '', 'pointer-events': 'none' });
+  const intoGate = svg('path', { class: 'draft-wire', 'marker-end': 'url(#draft-tip)' });
+  const outOfGate = intoGate.cloneNode();
+  insertion.append(intoGate, outOfGate);
   const sheet = byId('inspector'),
     tools = byId('canvas-tools'),
     notice = byId('canvas-notice');
@@ -86,7 +90,7 @@ export function createSidebarCanvas(
     marker.append(svg('path', { d: 'M0 0 8 4 0 8Z', fill }));
     defs.append(marker);
   }
-  world.append(wires, badges, preview, cards);
+  world.append(wires, badges, preview, insertion, cards);
   canvas.append(defs, world);
   let nodes = new Map(),
     edges = new Map(),
@@ -101,6 +105,7 @@ export function createSidebarCanvas(
     draft,
     saving,
     hint = '';
+  let highlightedCall, insertionPending;
   const placements = cardPlacements();
   const editor = createCardEditor(canvas, {
     toWorld: p => ({ x: (p.x - camera.x) / camera.k, y: (p.y - camera.y) / camera.k }),
@@ -170,8 +175,9 @@ export function createSidebarCanvas(
     for (const path of item.group.children) path.setAttribute('d', line.d);
     item.badge.setAttribute('transform', 'translate(' + line.x + ' ' + line.y + ')');
   }
-  function draw(graph) {
+  function draw(graph, keepPositions = false) {
     cancel();
+    const previous = keepPositions ? positions : undefined;
     const automatic = graph.nodes.filter(node => !node.cardChange || !placements.get(node.id));
     positions = layout(automatic, graph.edges, {
       width,
@@ -186,6 +192,7 @@ export function createSidebarCanvas(
     wires.replaceChildren();
     badges.replaceChildren();
     for (const node of graph.nodes) {
+      if (previous?.has(node.id)) positions.set(node.id, previous.get(node.id));
       if (node.cardChange && placements.get(node.id)) positions.set(node.id, placements.get(node.id));
       if (moved.has(node.id)) positions.set(node.id, moved.get(node.id));
       const point = positions.get(node.id);
@@ -356,6 +363,74 @@ export function createSidebarCanvas(
     preview.toggleAttribute('hidden', !a || !(b || tip));
     if (a && (b || tip)) preview.setAttribute('d', route(a, b ?? tip, 0.5, 0.5, false, !b).d);
   }
+  function clearInsertion() {
+    if (!highlightedCall) return;
+    highlightedCall.group.classList.remove('insert-target');
+    highlightedCall.badge.classList.remove('insert-target');
+    highlightedCall = undefined;
+    insertion.setAttribute('hidden', '');
+    status();
+  }
+  function callAt(id, event) {
+    if (!canInsert() || insertionPending) return;
+    const gate = nodes.get(id)?.node;
+    if (!gate || (!gate.cardChange && gate.identity !== 'explicit')) return;
+    let wire;
+    // The dragged card covers the wire. Ignore its shapes, but stop at any other card or panel control.
+    for (const element of document.elementsFromPoint(event.clientX, event.clientY)) {
+      if (!canvas.contains(element)) break;
+      const card = element.closest('[data-node]');
+      if (card) { if (card.dataset.node !== id) return; continue; }
+      const key = element.closest('[data-edge]')?.dataset.edge;
+      const item = key && edges.get(key);
+      if (!item) continue;
+      const e = item.edge;
+      const eligible = e.kind === 'call' && e.certainty === 'verified' && !e.proposalAction &&
+        [e.source, e.target].every(end => end !== id && nodes.get(end)?.node.identity === 'explicit');
+      if (item.badge.contains(element)) return eligible ? item : undefined;
+      if (!eligible) continue;
+      if (wire && wire !== item) return; // At a crossing, aim at a single segment or its badge.
+      wire = item;
+    }
+    return wire;
+  }
+  function previewInsertion(id, event) {
+    const item = callAt(id, event);
+    if (item !== highlightedCall) clearInsertion();
+    if (!item) return;
+    const { edge, out, into } = item;
+    if (!edge.callSite) {
+      status('이 탭은 이전 Runes 서버에 연결되어 있습니다. Codex를 다시 열어 단계 삽입을 사용하세요.');
+      return;
+    }
+    if (!highlightedCall) {
+      highlightedCall = item;
+      item.group.classList.add('insert-target');
+      item.badge.classList.add('insert-target');
+      const names = [edge.source, id, edge.target].map(key => nodes.get(key).node.name);
+      status(`${names.join(' → ')} · ${edge.file}:${edge.range.start.line} · 놓아서 제안`);
+    }
+    const gate = positions.get(id);
+    intoGate.setAttribute('d', route(positions.get(edge.source), gate, out, 0.4, false).d);
+    outOfGate.setAttribute('d', route(gate, positions.get(edge.target), 0.6, into, false).d);
+    insertion.removeAttribute('hidden');
+  }
+  async function finishMove(id, event) {
+    if (nodes.get(id)?.node.cardChange) placements.set(id, positions.get(id));
+    const item = highlightedCall;
+    const drop = item && callAt(id, event) === item;
+    clearInsertion();
+    if (!drop) return;
+    insertionPending = item;
+    status('단계 삽입 제안 저장 중…');
+    try {
+      await saveInsertion(item.edge, id);
+    } catch (error) {
+      if (insertionPending === item) status(error.message);
+    } finally {
+      if (insertionPending === item) insertionPending = undefined;
+    }
+  }
   function clearTrace() {
     start = draft = undefined;
     trace();
@@ -363,6 +438,7 @@ export function createSidebarCanvas(
     status();
   }
   function cancel() {
+    clearInsertion();
     input.cancel();
     editor.close();
     clearTrace();
@@ -446,7 +522,7 @@ export function createSidebarCanvas(
       cancel();
       select(undefined);
     },
-    move(id, dx, dy) {
+    move(id, dx, dy, event) {
       const p = positions.get(id);
       const next = { x: p.x + dx / camera.k, y: p.y + dy / camera.k };
       positions.set(id, next);
@@ -455,10 +531,9 @@ export function createSidebarCanvas(
       const node = nodes.get(id);
       node.card.setAttribute('transform', 'translate(' + next.x + ' ' + next.y + ')');
       for (const edge of new Set([...node.incoming, ...node.outgoing])) placeEdge(edge);
+      previewInsertion(id, event);
     },
-    finishMove(id) {
-      if (nodes.get(id)?.node.cardChange) placements.set(id, positions.get(id));
-    },
+    finishMove, clearInsertion,
     pan(dx, dy) {
       camera.x += dx;
       camera.y += dy;
@@ -493,6 +568,8 @@ export function createSidebarCanvas(
       fitted = false;
     },
     reset(project) {
+      insertionPending = undefined;
+      positions.clear();
       placements.open(project);
       moved.clear();
       signature = undefined;

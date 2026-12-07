@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createProposal, getProposal, listProposals, updateProposal, verifyChanges } from '../dist/proposals.js';
+import { buildGraph } from '../dist/graph.js';
 import { isolateCodex, project, mark } from './helpers.mjs';
 
 test.beforeEach(isolateCodex);
@@ -22,6 +23,39 @@ const graph = { nodes: [node('submit')], edges: [], diagnostics: [] };
 const partial = { ...graph, nodes: [node('submit'), node('validate')] };
 const complete = { ...partial, edges: [call] };
 const intent = { title: 'Validate before submit', feature: 'auth', changes: [addNode, addEdge] };
+
+test('a gate insertion verifies the selected call site and its onward call independently of parallel calls', async t => {
+  const original = [
+    '// # £submit.entry id=submit', 'function submit() {', '  publish(1); publish(2);', '}',
+    '// # £publish.func id=publish', 'function publish(value) {}',
+    '// # £approval.func id=approval', 'function approval(value) { if (allowed(value)) publish(value); }'
+  ].join('\n');
+  const root = await project(t, { 'app.js': original });
+  const scan = async text => {
+    await writeFile(path.join(root, 'app.js'), text);
+    return buildGraph(root);
+  };
+  const graph = await buildGraph(root);
+  const [first, second] = graph.edges.filter(e => e.source === 'submit' && e.target === 'publish');
+  assert.notEqual(first.callSite, second.callSite);
+  const site = { file: first.file, line: first.range.start.line, column: first.range.start.column, anchor: first.callSite };
+  const step = { op: 'insert-step', kind: 'call', source: 'submit', target: 'publish', via: 'approval', site };
+  const payload = { title: 'Require approval for the first publication', changes: [step] };
+  const saved = await createProposal(root, payload, graph);
+  assert.deepEqual(saved.changes, [step]);
+  assert.equal(saved.verification.state, 'unmatched');
+  assert.equal((await listProposals(root, graph))[0].id, saved.id);
+  const wrong = await scan(original.replace('publish(2);', 'approval(2);'));
+  assert.equal((await getProposal(root, saved.id, wrong)).verification.state, 'unmatched');
+  await assert.rejects(createProposal(root, payload, wrong), /call site changed/);
+  await assert.rejects(createProposal(root, { ...payload, changes: [{ ...step, via: 'submit' }] }, graph), /distinct/);
+  const right = await scan('// shifted file\n' + original.replace('publish(1);', 'approval(context, 1);'));
+  assert.equal((await getProposal(root, saved.id, right)).verification.state, 'matched');
+  const noOnward = await scan(original.replace('publish(1);', 'approval(1);').replace('if (allowed(value)) publish(value);', 'return;'));
+  assert.equal((await getProposal(root, saved.id, noOnward)).verification.state, 'unmatched');
+  const bypass = await scan(original.replace('publish(1);', 'approval(publish(1));'));
+  assert.equal((await getProposal(root, saved.id, bypass)).verification.state, 'unmatched');
+});
 
 test('durable proposals keep draft changes separate and verify the latest source before acceptance', async t => {
   const root = await project(t, { 'app.ts': 'original' });

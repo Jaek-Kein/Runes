@@ -42,6 +42,7 @@ export function bindCanvasInput(canvas, actions) {
     canvas.setPointerCapture(event.pointerId);
     if (pointers.size === 2) {
       blankClicks = 0;
+      actions.clearInsertion();
       gesture = { type: 'pinch', last: pinch() };
       return;
     }
@@ -69,7 +70,7 @@ export function bindCanvasInput(canvas, actions) {
     blankClicks = 0;
     const dx = p.x - gesture.last.x,
       dy = p.y - gesture.last.y;
-    if (gesture.type === 'move') actions.move(gesture.item.key, dx, dy);
+    if (gesture.type === 'move') actions.move(gesture.item.key, dx, dy, event);
     if (gesture.type === 'pan') actions.pan(dx, dy);
     if (gesture.type === 'connect') {
       const over = itemAt(document.elementFromPoint(event.clientX, event.clientY));
@@ -84,7 +85,7 @@ export function bindCanvasInput(canvas, actions) {
     cancel();
     if (end.type === 'pinch') return;
     blankClicks = end.blankClick && !end.moved ? blankClicks + 1 : 0;
-    if (end.moved && end.type === 'move') actions.finishMove(end.item.key);
+    if (end.moved && end.type === 'move') actions.finishMove(end.item.key, event);
     if (end.moved && end.type === 'connect') {
       const target = itemAt(document.elementFromPoint(event.clientX, event.clientY));
       if (target?.type === 'node') actions.connect(end.item.key, target.key);

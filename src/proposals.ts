@@ -11,6 +11,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 export type ProposalStatus = (typeof statuses)[number];
 export type Change =
   | { op: 'add-node'; id: string; role: MarkerRole; name?: string }
+  | { op: 'insert-step'; source: string; target: string; via: string; kind: 'call'; site: { file: string; line: number; column: number; anchor: string } }
   | { op: 'add-edge' | 'remove-edge'; source: string; target: string; kind: GraphEdge['kind'] };
 
 export interface Verification {
@@ -81,6 +82,17 @@ function slugField(value: unknown, name: string): string {
 }
 
 function parseChange(input: unknown): Change {
+  if (input && typeof input === 'object' && 'op' in input && input.op === 'insert-step') {
+    const change = record(input, ['op', 'source', 'target', 'via', 'kind', 'site']);
+    const { file, line, column, anchor } = record(change.site, ['file', 'line', 'column', 'anchor']);
+    if (typeof line !== 'number' || !Number.isSafeInteger(line) || line < 1 ||
+        typeof column !== 'number' || !Number.isSafeInteger(column) || column < 1 ||
+        typeof anchor !== 'string' || !/^[a-f0-9]{64}$/.test(anchor)) throw new ProposalError('Invalid call site.');
+    const source = slugField(change.source, 'source'), target = slugField(change.target, 'target'), via = slugField(change.via, 'via');
+    if (source === via || target === via) throw new ProposalError('Choose an intermediate node distinct from both ends.');
+    return { op: 'insert-step', kind: oneOf(change.kind, ['call'] as const, 'kind'), source, target, via,
+      site: { file: field(file, 'file', 4096), line, column, anchor } };
+  }
   if (input && typeof input === 'object' && 'op' in input && input.op === 'add-node') {
     const { id, role, name } = record(input, ['op', 'id', 'role', 'name']);
     return { op: 'add-node', id: slugField(id, 'id'), role: oneOf(role, MARKER_ROLES, 'role'),
@@ -99,7 +111,8 @@ function parseIntent(input: unknown): Intent {
   const parsed = changes.map(parseChange);
   const expectations = new Set<string>();
   for (const change of parsed) {
-    const key = JSON.stringify(change.op === 'add-node' ? [change.id] : [change.source, change.kind, change.target]);
+    const key = JSON.stringify(change.op === 'add-node' ? [change.id] : change.op === 'insert-step'
+      ? [change.source, change.site.anchor] : [change.source, change.kind, change.target]);
     if (expectations.has(key)) throw new ProposalError('Each node or relationship can have only one requested change.');
     expectations.add(key);
   }
@@ -112,10 +125,14 @@ function validateReferences(intent: Intent, graph: FlowGraph) {
   const added = new Set(intent.changes.flatMap(change => change.op === 'add-node' ? [change.id] : []));
   for (const change of intent.changes) {
     if (change.op === 'add-node') continue;
-    for (const id of [change.source, change.target]) {
+    for (const id of change.op === 'insert-step' ? [change.source, change.via, change.target] : [change.source, change.target]) {
       if (!existing.has(id) && !added.has(id)) throw new ProposalError(`Unknown node "${id}". Include a node addition for the new declaration.`);
       if (existing.get(id)?.identity === 'location') throw new ProposalError(`Assign a durable marker ID to "${id}" before proposing changes.`);
     }
+    if (change.op === 'insert-step' && !graph.edges.some(e => e.kind === 'call' && e.certainty === 'verified'
+      && e.source === change.source && e.target === change.target && e.callSite === change.site.anchor
+      && e.file === change.site.file && e.range.start.line === change.site.line && e.range.start.column === change.site.column))
+      throw new ProposalError('The selected call site changed. Refresh the map and select it again.', 409);
   }
 }
 
@@ -130,6 +147,18 @@ export function verifyChanges(changes: Change[], graph: FlowGraph): Verification
       const node = nodes.get(change.id);
       const met = node?.identity === 'explicit' && node.role === change.role && (!change.name || node.name === change.name);
       return { met, detail: met ? `Found ${node.name} (${node.role}) in ${node.file}.` : `Expected ${change.role} declaration "${change.id}"${change.name ? ` named ${change.name}` : ''}.` };
+    }
+    if (change.op === 'insert-step') {
+      const calls = graph.edges.filter(e => e.kind === 'call' && e.certainty === 'verified');
+      const routed = calls.find(e => e.source === change.source && e.target === change.via && e.callSite === change.site.anchor);
+      const onward = calls.find(e => e.source === change.via && e.target === change.target);
+      const loc = `${change.site.file}:${change.site.line}:${change.site.column}`;
+      if (!routed) return { met: false, detail: `Could not verify a call to "${change.via}" at the selected site originally at ${loc}.` };
+      if (routed.callEndOffset === undefined || calls.some(e => e.source === change.source && e.target === change.target &&
+        e.file === routed.file && e.range.start.offset >= routed.range.start.offset && e.range.start.offset < routed.callEndOffset!))
+        return { met: false, detail: `Cannot verify that the intermediate call replaced the direct call at ${loc}.` };
+      if (!onward) return { met: false, detail: `The selected call now reaches "${change.via}", but its call to "${change.target}" is unverified.` };
+      return { met: true, detail: `Verified the routed call at ${routed.file}:${routed.range.start.line} and the onward call at ${onward.file}:${onward.range.start.line}.` };
     }
     const source = nodes.get(change.source);
     const target = nodes.get(change.target);
@@ -247,9 +276,13 @@ export async function writeDelivery(root: string, id: string, delivery: Delivery
 async function loadProposal(dir: string, id: string, graph: FlowGraph): Promise<Proposal> {
   let initial: unknown;
   try { initial = await readEntry(entryPath(dir, id, 0)); }
-  catch (error) { if (fsCode(error, 'ENOENT')) throw new ProposalError(`Proposal not found: ${id}.`, 404); throw error; }
+  catch (error) {
+    if (!fsCode(error, 'ENOENT')) throw error;
+    try { initial = await readEntry(path.join(dir, id + '.00000000.v2.json')); }
+    catch (error) { if (fsCode(error, 'ENOENT')) throw new ProposalError(`Proposal not found: ${id}.`, 404); throw error; }
+  }
   const { version, intent, entry } = record(initial, ['version', 'intent', 'entry']);
-  if (version !== 1) throw new Error(`Unsupported proposal version for ${id}.`);
+  if (version !== 1 && version !== 2) throw new Error(`Unsupported proposal version for ${id}.`);
   const parsed = parseIntent(intent);
   const first = historyEntry(entry);
   const history = [first];
@@ -273,7 +306,7 @@ export async function getProposal(root: string, id: string, graph: FlowGraph): P
 export async function listProposals(root: string, graph: FlowGraph): Promise<Proposal[]> {
   const dir = await storeDirectory(root, false);
   if (!dir) return [];
-  const ids = (await readdir(dir)).filter(name => name.endsWith('.00000000.json')).map(name => name.slice(0, -14)).filter(id => uuid.test(id));
+  const ids = (await readdir(dir)).filter(name => /\.00000000(?:\.v2)?\.json$/.test(name)).map(name => name.split('.')[0]!).filter(id => uuid.test(id));
   const proposals = await Promise.all(ids.map(id => loadProposal(dir, id, graph)));
   return proposals.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
 }
@@ -285,7 +318,10 @@ export async function createProposal(root: string, input: unknown, graph: FlowGr
   const dir = (await storeDirectory(root, true))!;
   const id = randomUUID();
   const entry: HistoryEntry = { at: new Date().toISOString(), actor: 'developer', status: 'open' };
-  if (!await appendEntry(dir, id, 0, { version: 1, intent, entry })) throw new ProposalError('Proposal ID already exists.', 409);
+  // Older viewers only enumerate v1 initial records and can still open the rest of the project.
+  const version = intent.changes.some(c => c.op === 'insert-step') ? 2 : 1;
+  const initialPath = version === 2 ? path.join(dir, id + '.00000000.v2.json') : entryPath(dir, id, 0);
+  if (!await publishRecord(dir, initialPath, { version, intent, entry })) throw new ProposalError('Proposal ID already exists.', 409);
   return loadProposal(dir, id, graph);
 }
 

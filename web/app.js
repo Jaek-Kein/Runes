@@ -1,6 +1,6 @@
 import { createGraphView, edgeKey, scopedGraph } from './graph.js';
 import { proposalComposer, renderProposals } from './proposals.js';
-import { api, appCanvas, button, el, isAppWorkspace } from './ui.js';
+import { api, appCanvas, button, el, insertStepChange, isAppWorkspace } from './ui.js';
 import { createCodexHandoff, workspaceSelection } from './codex.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,7 +18,8 @@ let workspace,
 const notes = new Map(),
   sourceCache = new Map();
 const graphView = appCanvas
-  ? appCanvas($('graph'), { select: selectGraphItem, attachSource, connectionProblem, saveConnection, saveCard,
+  ? appCanvas($('graph'), { select: selectGraphItem, attachSource, connectionProblem, saveConnection, saveCard, saveInsertion,
+      canInsert: () => !previewId,
       edit: options => openComposer({ ...options, feature: currentFeature() }) })
   : createGraphView($('graph'), selectGraphItem);
 const openComposer = proposalComposer(
@@ -158,6 +159,32 @@ async function saveCard(id, title, position, retry) {
   previewId = undefined;
   updateWorkspace({ ...workspace, proposals: [proposal, ...workspace.proposals.filter(p => p.id !== proposal.id)] });
 }
+async function saveInsertion(edge, via) {
+  const gate = scoped.nodes.find(node => node.id === via);
+  const change = insertStepChange(edge, via);
+  const same = c => c.op === 'insert-step' && c.source === edge.source && c.target === edge.target &&
+    c.via === via && c.site.anchor === edge.callSite;
+  const findSaved = list => list.find(p => ['open', 'in-progress', 'submitted'].includes(p.status) && p.changes.some(same));
+  const origin = workspace;
+  let proposal = findSaved(origin.proposals);
+  const feature = currentFeature();
+  if (!proposal) {
+    try {
+      proposal = await api('/api/proposals', {
+        title: `${gate.name} 단계 삽입 · ${edge.file}:${edge.range.start.line}`.slice(0, 240),
+        changes: [...(gate.cardChange ? [gate.cardChange] : []), change], ...(feature && { feature })
+      });
+    } catch (error) {
+      if (workspace !== origin) throw error;
+      const latest = await api('/api/workspace');
+      proposal = findSaved(latest.proposals);
+      if (!proposal) throw error;
+    }
+  }
+  proposalId = previewId = proposal.id;
+  selection = undefined;
+  updateWorkspace({ ...workspace, proposals: [proposal, ...workspace.proposals.filter(p => p.id !== proposal.id)] });
+}
 function stopConnecting() {
   fromNode = undefined;
   $('map-message').hidden = true;
@@ -289,6 +316,13 @@ function previewGraph(graph, proposal) {
         }),
         proposalAction: 'add'
       });
+    } else if (change.op === 'insert-step') {
+      const index = edges.findIndex(e => e.kind === 'call' && e.source === change.source &&
+        e.target === change.target && e.callSite === change.site.anchor);
+      if (index < 0) continue;
+      edges[index] = { ...edges[index], target: change.via, certainty: 'proposed', proposalAction: 'add' };
+      if (!edges.some(e => e.kind === 'call' && e.source === change.via && e.target === change.target && e.certainty === 'verified'))
+        edges.push({ source: change.via, target: change.target, kind: 'call', certainty: 'proposed', proposalAction: 'add' });
     } else {
       const action = change.op === 'add-edge' ? 'add' : 'remove';
       let found = false;
@@ -349,7 +383,7 @@ function renderFlow() {
     selection = !appCanvas && initial ? { type: 'node', key: initial.id } : undefined;
   }
   if (fromNode && !scoped.nodes.some((n) => n.id === fromNode)) stopConnecting();
-  graphView.draw(scoped);
+  graphView.draw(scoped, proposal?.changes.some(c => c.op === 'insert-step'));
   graphView.highlight(selection);
   renderInspector();
   $('summary').textContent = [

@@ -68,7 +68,7 @@ codex plugin marketplace add ./dist/codex-marketplace
 codex plugin add runes@runes-local
 ```
 
-For example, ask “Open the Runes map for `examples/gyeop-press`” in this checkout. Select an arrow between `renderPoster` and `drawPlate` to see the call site.
+For example, ask “Open the Runes map for `examples/gyeop-press`” in this checkout. Select an arrow between `renderPoster` and `drawPlate` to see the call site. With the cursor, drag a card such as `requireApproval` onto a verified call or its line-number badge. The dashed arrows preview the route through the card. Drop to save one proposal for that call site, or move off the line to reposition the card. Verification looks for the gate at the selected call and a verified call from the gate to the target. It leaves the insertion unconfirmed if edits elsewhere in the caller prevent the site from being identified.
 
 ## What the graph knows
 
