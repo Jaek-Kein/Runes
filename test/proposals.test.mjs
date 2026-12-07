@@ -57,6 +57,33 @@ test('a gate insertion verifies the selected call site and its onward call indep
   assert.equal((await getProposal(root, saved.id, bypass)).verification.state, 'unmatched');
 });
 
+test('a gate on an HTTP edge replaces only the selected fetch and preserves the onward method and URL', async t => {
+  const request = "fetch('/api/login', { method: 'POST' })";
+  const original = [
+    '// # £login.http id=auth.login', 'function login() {',
+    '  if (retry) return ' + request + ';', '  return ' + request + ';', '}',
+    '// # £gate.func id=auth.gate', 'function gate() { return ' + request + '; }'
+  ].join('\n');
+  const root = await project(t, { 'api.js': original });
+  const graph = await buildGraph(root);
+  const [first, second] = graph.edges.filter(e => e.source === 'auth.login' && e.kind === 'request');
+  assert.notEqual(first.callSite, second.callSite);
+  const { line, column } = first.range.start;
+  const change = { op: 'insert-step', kind: 'request', source: 'auth.login', via: 'auth.gate', target: 'endpoint:POST /api/login',
+    site: { file: first.file, line, column, anchor: first.callSite } };
+  const proposal = await createProposal(root, { title: 'Credential gate', changes: [change] }, graph);
+  assert.deepEqual((await listProposals(root, graph))[0].changes, [change]);
+  async function state(text) {
+    await writeFile(path.join(root, 'api.js'), text);
+    return (await getProposal(root, proposal.id, await buildGraph(root))).verification.state;
+  }
+  const routed = original.replace(request, 'gate()');
+  assert.equal(await state(routed), 'matched');
+  assert.equal(await state(original.replace('  return ' + request, '  return gate()')), 'unmatched');
+  assert.equal(await state(original.replace(request, 'gate(' + request + ')')), 'unmatched');
+  assert.equal(await state(routed.replace('function gate() { return ' + request, "function gate() { return fetch('/api/login')")), 'unmatched');
+});
+
 test('durable proposals keep draft changes separate and verify the latest source before acceptance', async t => {
   const root = await project(t, { 'app.ts': 'original' });
   assert.deepEqual(await listProposals(root, graph), []);

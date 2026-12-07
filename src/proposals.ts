@@ -11,7 +11,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 export type ProposalStatus = (typeof statuses)[number];
 export type Change =
   | { op: 'add-node'; id: string; role: MarkerRole; name?: string }
-  | { op: 'insert-step'; source: string; target: string; via: string; kind: 'call'; site: { file: string; line: number; column: number; anchor: string } }
+  | { op: 'insert-step'; source: string; target: string; via: string; kind: 'call' | 'request'; site: { file: string; line: number; column: number; anchor: string } }
   | { op: 'add-edge' | 'remove-edge'; source: string; target: string; kind: GraphEdge['kind'] };
 
 export interface Verification {
@@ -88,9 +88,11 @@ function parseChange(input: unknown): Change {
     if (typeof line !== 'number' || !Number.isSafeInteger(line) || line < 1 ||
         typeof column !== 'number' || !Number.isSafeInteger(column) || column < 1 ||
         typeof anchor !== 'string' || !/^[a-f0-9]{64}$/.test(anchor)) throw new ProposalError('Invalid call site.');
-    const source = slugField(change.source, 'source'), target = slugField(change.target, 'target'), via = slugField(change.via, 'via');
+    const kind = oneOf(change.kind, ['call', 'request'] as const, 'kind');
+    const target = kind === 'request' ? field(change.target, 'target', 4096) : slugField(change.target, 'target');
+    const source = slugField(change.source, 'source'), via = slugField(change.via, 'via');
     if (source === via || target === via) throw new ProposalError('Choose an intermediate node distinct from both ends.');
-    return { op: 'insert-step', kind: oneOf(change.kind, ['call'] as const, 'kind'), source, target, via,
+    return { op: 'insert-step', kind, source, target, via,
       site: { file: field(file, 'file', 4096), line, column, anchor } };
   }
   if (input && typeof input === 'object' && 'op' in input && input.op === 'add-node') {
@@ -129,7 +131,7 @@ function validateReferences(intent: Intent, graph: FlowGraph) {
       if (!existing.has(id) && !added.has(id)) throw new ProposalError(`Unknown node "${id}". Include a node addition for the new declaration.`);
       if (existing.get(id)?.identity === 'location') throw new ProposalError(`Assign a durable marker ID to "${id}" before proposing changes.`);
     }
-    if (change.op === 'insert-step' && !graph.edges.some(e => e.kind === 'call' && e.certainty === 'verified'
+    if (change.op === 'insert-step' && !graph.edges.some(e => e.kind === change.kind && e.certainty === 'verified'
       && e.source === change.source && e.target === change.target && e.callSite === change.site.anchor
       && e.file === change.site.file && e.range.start.line === change.site.line && e.range.start.column === change.site.column))
       throw new ProposalError('The selected call site changed. Refresh the map and select it again.', 409);
@@ -149,16 +151,17 @@ export function verifyChanges(changes: Change[], graph: FlowGraph): Verification
       return { met, detail: met ? `Found ${node.name} (${node.role}) in ${node.file}.` : `Expected ${change.role} declaration "${change.id}"${change.name ? ` named ${change.name}` : ''}.` };
     }
     if (change.op === 'insert-step') {
-      const calls = graph.edges.filter(e => e.kind === 'call' && e.certainty === 'verified');
-      const routed = calls.find(e => e.source === change.source && e.target === change.via && e.callSite === change.site.anchor);
-      const onward = calls.find(e => e.source === change.via && e.target === change.target);
+      const routed = graph.edges.find(e => e.kind === 'call' && e.certainty === 'verified' &&
+        e.source === change.source && e.target === change.via && e.callSite === change.site.anchor);
+      const toTarget = graph.edges.filter(e => e.kind === change.kind && e.certainty === 'verified' && e.target === change.target);
+      const onward = toTarget.find(e => e.source === change.via);
       const loc = `${change.site.file}:${change.site.line}:${change.site.column}`;
       if (!routed) return { met: false, detail: `Could not verify a call to "${change.via}" at the selected site originally at ${loc}.` };
-      if (routed.callEndOffset === undefined || calls.some(e => e.source === change.source && e.target === change.target &&
+      if (routed.callEndOffset === undefined || toTarget.some(e => e.source === change.source &&
         e.file === routed.file && e.range.start.offset >= routed.range.start.offset && e.range.start.offset < routed.callEndOffset!))
         return { met: false, detail: `Cannot verify that the intermediate call replaced the direct call at ${loc}.` };
-      if (!onward) return { met: false, detail: `The selected call now reaches "${change.via}", but its call to "${change.target}" is unverified.` };
-      return { met: true, detail: `Verified the routed call at ${routed.file}:${routed.range.start.line} and the onward call at ${onward.file}:${onward.range.start.line}.` };
+      if (!onward) return { met: false, detail: `The selected call now reaches "${change.via}", but its ${change.kind} to "${change.target}" is unverified.` };
+      return { met: true, detail: `Verified the routed call at ${routed.file}:${routed.range.start.line} and the onward ${change.kind} at ${onward.file}:${onward.range.start.line}.` };
     }
     const source = nodes.get(change.source);
     const target = nodes.get(change.target);
@@ -204,6 +207,10 @@ async function storeDirectory(root: string, create: boolean) {
 
 function entryPath(dir: string, id: string, revision: number) {
   return path.join(dir, `${id}.${String(revision).padStart(8, '0')}.json`);
+}
+
+function initialEntryPath(dir: string, id: string, version: number) {
+  return version === 1 ? entryPath(dir, id, 0) : path.join(dir, `${id}.00000000.v${version}.json`);
 }
 
 // Publish a fully written immutable entry. link() fails atomically when another
@@ -275,14 +282,13 @@ export async function writeDelivery(root: string, id: string, delivery: Delivery
 
 async function loadProposal(dir: string, id: string, graph: FlowGraph): Promise<Proposal> {
   let initial: unknown;
-  try { initial = await readEntry(entryPath(dir, id, 0)); }
-  catch (error) {
-    if (!fsCode(error, 'ENOENT')) throw error;
-    try { initial = await readEntry(path.join(dir, id + '.00000000.v2.json')); }
-    catch (error) { if (fsCode(error, 'ENOENT')) throw new ProposalError(`Proposal not found: ${id}.`, 404); throw error; }
+  for (const version of [1, 2, 3]) {
+    try { initial = await readEntry(initialEntryPath(dir, id, version)); break; }
+    catch (error) { if (!fsCode(error, 'ENOENT')) throw error; }
   }
+  if (initial === undefined) throw new ProposalError(`Proposal not found: ${id}.`, 404);
   const { version, intent, entry } = record(initial, ['version', 'intent', 'entry']);
-  if (version !== 1 && version !== 2) throw new Error(`Unsupported proposal version for ${id}.`);
+  if (version !== 1 && version !== 2 && version !== 3) throw new Error(`Unsupported proposal version for ${id}.`);
   const parsed = parseIntent(intent);
   const first = historyEntry(entry);
   const history = [first];
@@ -306,7 +312,7 @@ export async function getProposal(root: string, id: string, graph: FlowGraph): P
 export async function listProposals(root: string, graph: FlowGraph): Promise<Proposal[]> {
   const dir = await storeDirectory(root, false);
   if (!dir) return [];
-  const ids = (await readdir(dir)).filter(name => /\.00000000(?:\.v2)?\.json$/.test(name)).map(name => name.split('.')[0]!).filter(id => uuid.test(id));
+  const ids = (await readdir(dir)).filter(name => /\.00000000(?:\.v[23])?\.json$/.test(name)).map(name => name.split('.')[0]!).filter(id => uuid.test(id));
   const proposals = await Promise.all(ids.map(id => loadProposal(dir, id, graph)));
   return proposals.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
 }
@@ -318,9 +324,10 @@ export async function createProposal(root: string, input: unknown, graph: FlowGr
   const dir = (await storeDirectory(root, true))!;
   const id = randomUUID();
   const entry: HistoryEntry = { at: new Date().toISOString(), actor: 'developer', status: 'open' };
-  // Older viewers only enumerate v1 initial records and can still open the rest of the project.
-  const version = intent.changes.some(c => c.op === 'insert-step') ? 2 : 1;
-  const initialPath = version === 2 ? path.join(dir, id + '.00000000.v2.json') : entryPath(dir, id, 0);
+  // Older readers enumerate only formats they can verify.
+  const steps = intent.changes.filter(c => c.op === 'insert-step');
+  const version = steps.some(c => c.kind === 'request') ? 3 : steps.length ? 2 : 1;
+  const initialPath = initialEntryPath(dir, id, version);
   if (!await publishRecord(dir, initialPath, { version, intent, entry })) throw new ProposalError('Proposal ID already exists.', 409);
   return loadProposal(dir, id, graph);
 }

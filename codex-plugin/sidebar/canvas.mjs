@@ -350,7 +350,9 @@ export function createSidebarCanvas(
         sheet.append(el('small', 'muted', edge.proposalAction === 'add' ? '추가 제안' : '삭제 제안'));
       if (
         !inPreview &&
-        [edge.source, edge.target].every((id) => nodes.get(id)?.node.identity === 'explicit')
+        nodes.get(edge.source)?.node.identity === 'explicit' &&
+        (nodes.get(edge.target)?.node.identity === 'explicit' ||
+          (edge.kind === 'request' && nodes.get(edge.target)?.node.identity === 'endpoint'))
       ) {
         const more = el('details', 'edge-actions');
         more.append(el('summary', '', '연결 편집'));
@@ -395,8 +397,10 @@ export function createSidebarCanvas(
       const item = key && edges.get(key);
       if (!item) continue;
       const e = item.edge;
-      const eligible = e.kind === 'call' && e.certainty === 'verified' && !e.proposalAction &&
-        [e.source, e.target].every(end => end !== id && nodes.get(end)?.node.identity === 'explicit');
+      const targetIdentity = nodes.get(e.target)?.node.identity;
+      const eligible = e.certainty === 'verified' && !e.proposalAction && id !== e.source && id !== e.target &&
+        nodes.get(e.source)?.node.identity === 'explicit' &&
+        ((e.kind === 'call' && targetIdentity === 'explicit') || (e.kind === 'request' && targetIdentity === 'endpoint'));
       if (item.badge.contains(element)) return eligible ? item : undefined;
       if (!eligible) continue;
       if (wire && wire !== item) return; // At a crossing, aim at a single segment or its badge.
@@ -409,10 +413,6 @@ export function createSidebarCanvas(
     if (item !== highlightedCall) clearInsertion();
     if (!item) return;
     const { edge, out, into } = item;
-    if (!edge.callSite) {
-      status('이 탭은 이전 Runes 서버에 연결되어 있습니다. Codex를 다시 열어 단계 삽입을 사용하세요.');
-      return;
-    }
     if (!highlightedCall) {
       highlightedCall = item;
       item.group.classList.add('insert-target');

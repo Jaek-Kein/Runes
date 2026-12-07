@@ -1,6 +1,6 @@
 import { createGraphView, edgeKey, scopedGraph } from './graph.js';
 import { proposalComposer, renderProposals } from './proposals.js';
-import { api, appCanvas, button, el, insertStepChange, isAppWorkspace } from './ui.js';
+import { api, appCanvas, button, el, insertStepChange, isAppWorkspace, relationshipInsertion } from './ui.js';
 import { createCodexHandoff, workspaceSelection } from './codex.js';
 
 const $ = (id) => document.getElementById(id);
@@ -161,18 +161,38 @@ async function saveCard(id, title, position, retry) {
 }
 async function saveInsertion(edge, via) {
   const gate = scoped.nodes.find(node => node.id === via);
-  const change = insertStepChange(edge, via);
-  const same = c => c.op === 'insert-step' && c.source === edge.source && c.target === edge.target &&
-    c.via === via && c.site.anchor === edge.callSite;
-  const findSaved = list => list.find(p => ['open', 'in-progress', 'submitted'].includes(p.status) && p.changes.some(same));
+  const { source, target, kind } = edge;
+  const matchesEdge = e => e.source === source && e.target === target && e.kind === kind;
   const origin = workspace;
-  let proposal = findSaved(origin.proposals);
+  // A server without site anchors can only express removal of the whole relationship.
+  // Recheck its graph before converting the selected site to that older proposal format.
+  const snapshot = edge.callSite ? origin : await api('/api/workspace');
+  const sites = snapshot.graph.edges.filter(matchesEdge);
+  const unique = sites.length === 1;
+  if (!edge.callSite) {
+    if (sites.length > 1) throw new Error('같은 연결이 여러 곳에 있습니다. 최신 Runes 패널에서 삽입할 위치를 선택하세요.');
+    if (!unique || edgeKey(sites[0]) !== edgeKey(edge)) throw new Error('연결 위치가 바뀌었습니다. 지도를 새로고침하고 다시 선택하세요.');
+  }
+  const changes = edge.callSite ? [insertStepChange(edge, via)] : [
+    { op: 'remove-edge', source, target, kind },
+    { op: 'add-edge', source, target: via, kind: 'call' },
+    { op: 'add-edge', source: via, target, kind }
+  ];
+  function findSaved(list) {
+    return list.find(p => {
+      if (!['open', 'in-progress', 'submitted'].includes(p.status)) return false;
+      const legacy = relationshipInsertion(p.changes);
+      return (unique && legacy && matchesEdge(legacy) && legacy.via === via) ||
+        p.changes.some(c => c.op === 'insert-step' && matchesEdge(c) && c.via === via && c.site.anchor === edge.callSite);
+    });
+  }
+  let proposal = findSaved(snapshot.proposals);
   const feature = currentFeature();
   if (!proposal) {
     try {
       proposal = await api('/api/proposals', {
         title: `${gate.name} 단계 삽입 · ${edge.file}:${edge.range.start.line}`.slice(0, 240),
-        changes: [...(gate.cardChange ? [gate.cardChange] : []), change], ...(feature && { feature })
+        changes: [...(gate.cardChange ? [gate.cardChange] : []), ...changes], ...(feature && { feature })
       });
     } catch (error) {
       if (workspace !== origin) throw error;
@@ -304,6 +324,7 @@ function searchNodes() {
 function previewGraph(graph, proposal) {
   const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
   let edges = [...graph.edges];
+  const split = relationshipInsertion(proposal.changes);
   for (const change of proposal.changes) {
     if (change.op === 'add-node') {
       const current = nodes.get(change.id);
@@ -317,13 +338,17 @@ function previewGraph(graph, proposal) {
         proposalAction: 'add'
       });
     } else if (change.op === 'insert-step') {
-      const index = edges.findIndex(e => e.kind === 'call' && e.source === change.source &&
+      const index = edges.findIndex(e => e.kind === change.kind && e.source === change.source &&
         e.target === change.target && e.callSite === change.site.anchor);
       if (index < 0) continue;
-      edges[index] = { ...edges[index], target: change.via, certainty: 'proposed', proposalAction: 'add' };
-      if (!edges.some(e => e.kind === 'call' && e.source === change.via && e.target === change.target && e.certainty === 'verified'))
-        edges.push({ source: change.via, target: change.target, kind: 'call', certainty: 'proposed', proposalAction: 'add' });
+      edges[index] = { ...edges[index], kind: 'call', target: change.via, certainty: 'proposed', proposalAction: 'add' };
+      if (!edges.some(e => e.kind === change.kind && e.source === change.via && e.target === change.target && e.certainty === 'verified'))
+        edges.push({ source: change.via, target: change.target, kind: change.kind, certainty: 'proposed', proposalAction: 'add' });
     } else {
+      if (split && change.op === 'remove-edge') {
+        edges = edges.filter(e => !(e.source === change.source && e.target === change.target && e.kind === change.kind));
+        continue;
+      }
       const action = change.op === 'add-edge' ? 'add' : 'remove';
       let found = false;
       edges = edges.map((edge) => {
@@ -383,7 +408,7 @@ function renderFlow() {
     selection = !appCanvas && initial ? { type: 'node', key: initial.id } : undefined;
   }
   if (fromNode && !scoped.nodes.some((n) => n.id === fromNode)) stopConnecting();
-  graphView.draw(scoped, proposal?.changes.some(c => c.op === 'insert-step'));
+  graphView.draw(scoped, proposal && (proposal.changes.some(c => c.op === 'insert-step') || relationshipInsertion(proposal.changes)));
   graphView.highlight(selection);
   renderInspector();
   $('summary').textContent = [

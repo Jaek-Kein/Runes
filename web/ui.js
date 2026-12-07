@@ -35,8 +35,18 @@ export async function api(route, payload) {
   return data;
 }
 export function insertStepChange(edge, via) {
-  return { op: 'insert-step', kind: 'call', source: edge.source, target: edge.target, via,
+  return { op: 'insert-step', kind: edge.kind, source: edge.source, target: edge.target, via,
     site: { file: edge.file, line: edge.range.start.line, column: edge.range.start.column, anchor: edge.callSite } };
+}
+// Older servers store a whole-relationship insertion as three ordinary graph changes.
+export function relationshipInsertion(changes) {
+  const edges = changes.filter(c => c.op !== 'add-node');
+  const [removed, into, onward] = edges;
+  if (edges.length === 3 && removed.op === 'remove-edge' && into.op === 'add-edge' && onward.op === 'add-edge' &&
+      into.kind === 'call' && onward.kind === removed.kind && into.source === removed.source &&
+      into.target === onward.source && onward.target === removed.target) {
+    return { source: removed.source, target: removed.target, kind: removed.kind, via: into.target };
+  }
 }
 export function changeText(change) {
   if (change.op === 'add-node') return `Add ${change.id} [${change.role}]`;

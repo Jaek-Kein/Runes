@@ -226,9 +226,10 @@ export async function buildGraph(root = '.', options: ScanOptions = {}): Promise
     const connect = (owner: GraphNode, dest: GraphNode, kind: GraphEdge['kind'], node: ts.Node, certainty: GraphEdge['certainty'] = 'verified') => {
       const edge = { source: owner.id, target: dest.id, kind, certainty, file, range: evidence(node) };
       graph.edges.push(edge);
-      if (kind === 'call' && certainty === 'verified') {
+      if ((kind === 'call' || kind === 'request') && certainty === 'verified') {
         if (!calls.has(owner)) calls.set(owner, []);
-        calls.get(owner)!.push({ edge, end: node.parent.end });
+        // Call evidence spans the callee, while HTTP evidence spans the whole fetch expression.
+        calls.get(owner)!.push({ edge, end: kind === 'request' ? node.end : node.parent.end });
       }
     };
     function request(owner: GraphNode, node: ts.CallExpression) {

@@ -150,6 +150,7 @@ export function proposalComposer(getWorkspace, onCreated) {
           controls.target.value = edge.target;
         }
         if (controls.kind) controls.kind.value = edge.kind;
+        if (controls.after) controls.after.value = edge.kind;
       });
     }
     if (action.value === 'connect' || action.value === 'reconnect') {
@@ -211,7 +212,7 @@ export function proposalComposer(getWorkspace, onCreated) {
     }
     if (action.value === 'insert') {
       const node = newNodeChange();
-      if (edge.callSite && controls.before.value === 'call' && controls.after.value === 'call')
+      if (edge.callSite && controls.before.value === 'call' && controls.after.value === edge.kind)
         return [node, insertStepChange(edge, node.id)];
       changes.push(
         node,
