@@ -3,7 +3,8 @@
 export function bindCanvasInput(canvas, actions) {
   const pointers = new Map();
   let gesture,
-    space = false;
+    space = false,
+    blankClicks = 0;
   function point(event) {
     const rect = canvas.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -40,6 +41,7 @@ export function bindCanvasInput(canvas, actions) {
     pointers.set(event.pointerId, p);
     canvas.setPointerCapture(event.pointerId);
     if (pointers.size === 2) {
+      blankClicks = 0;
       gesture = { type: 'pinch', last: pinch() };
       return;
     }
@@ -47,7 +49,10 @@ export function bindCanvasInput(canvas, actions) {
     if (!space && event.button !== 1 && item) {
       type = item.type === 'node' ? (actions.mode() === 'arrow' ? 'connect' : 'move') : 'select';
     }
-    gesture = { type, origin: p, last: p, item, moved: false };
+    const blankClick = !item && !space && event.isPrimary && event.button === 0 && actions.mode() === 'cursor'
+      && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+    if (!blankClick) blankClicks = 0;
+    gesture = { type, origin: p, last: p, item, moved: false, blankClick };
   });
   canvas.addEventListener('pointermove', (event) => {
     if (!gesture || !pointers.has(event.pointerId)) return;
@@ -61,6 +66,7 @@ export function bindCanvasInput(canvas, actions) {
     }
     if (!gesture.moved && Math.hypot(p.x - gesture.origin.x, p.y - gesture.origin.y) < 4) return;
     gesture.moved = true;
+    blankClicks = 0;
     const dx = p.x - gesture.last.x,
       dy = p.y - gesture.last.y;
     if (gesture.type === 'move') actions.move(gesture.item.key, dx, dy);
@@ -77,11 +83,21 @@ export function bindCanvasInput(canvas, actions) {
     const end = gesture;
     cancel();
     if (end.type === 'pinch') return;
+    blankClicks = end.blankClick && !end.moved ? blankClicks + 1 : 0;
+    if (end.moved && end.type === 'move') actions.finishMove(end.item.key);
     if (end.moved && end.type === 'connect') {
       const target = itemAt(document.elementFromPoint(event.clientX, event.clientY));
       if (target?.type === 'node') actions.connect(end.item.key, target.key);
       else actions.cancel();
     } else if (!end.moved && !space && event.button === 0) actions.pick(end.item);
+  });
+  canvas.addEventListener('dblclick', (event) => {
+    // Pointer capture can retarget a card or wire click to the SVG root.
+    if (blankClicks < 2 || space || actions.mode() !== 'cursor' ||
+        itemAt(document.elementFromPoint(event.clientX, event.clientY))) return;
+    blankClicks = 0;
+    event.preventDefault();
+    actions.createCard(point(event));
   });
   function interrupted(event) {
     if (pointers.has(event.pointerId) && !canvas.hasPointerCapture(event.pointerId)) actions.cancel();
@@ -109,6 +125,9 @@ export function bindCanvasInput(canvas, actions) {
       return;
     const item = itemAt(event.target);
     if (event.key === 'Enter' && item) actions.pick(item);
+    else if (event.key === 'Enter' && event.target === canvas && actions.mode() === 'cursor') {
+      actions.createCard({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 });
+    }
     else if (event.key === 'Escape') actions.cancel();
     else if (event.code === 'Space' && (canvas.contains(event.target) || event.target === document.body)) {
       space = true;

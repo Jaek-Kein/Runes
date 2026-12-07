@@ -11,7 +11,7 @@ const menu = document.querySelector('#panel-menu');
 const menuButton = document.querySelector('#panel-menu-button');
 document.querySelector('.topbar').append(menuButton);
 menu.append(document.querySelector('#tabs'), document.querySelector('.map-toolbar'), document.querySelector('#new-proposal'));
-document.querySelector('.map-pane').prepend(document.querySelector('#canvas-tools'), document.querySelector('#canvas-notice'));
+document.querySelector('.map-pane').prepend(document.querySelector('#canvas-tools'), document.querySelector('#canvas-notice'), document.querySelector('#card-editor'));
 menu.addEventListener('click', event => {
   if (event.target.closest('[data-view], #new-proposal, #search-results button')) menu.hidePopover();
 });
@@ -57,7 +57,7 @@ async function openProject(projectRoot, config) {
     menu.append(form);
     menuButton.hidden = false;
     menu.hidePopover();
-    showAppProject(next, changed);
+    showAppProject(next, changed, JSON.stringify([projectRoot, config ?? '']));
     feedback.textContent = '';
     form.querySelector('button').textContent = '열기 / 새로고침';
   } catch (error) {

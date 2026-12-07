@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp } from 'node:fs/promises';
+import { cp, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
@@ -38,8 +38,14 @@ test('Codex sidebar and thread entrypoints serve an MCP App and use its project 
   const inventory = await client.listTools();
   const entry = inventory.tools.find(tool => tool.name === 'open_map');
   assert.deepEqual(entry._meta['openai/ui'].entrypoints, [{ type: 'global' }, { type: 'thread' }]);
+  // A running chat can request its UI after Codex has retired the previous package.
+  await unlink(path.join(cache, 'skills', 'runes-markers', 'scripts', 'sidebar.html'));
   const { contents } = await client.readResource({ uri: entry._meta.ui.resourceUri });
   assert.equal(contents[0].mimeType, 'text/html;profile=mcp-app');
+  const oldTabUri = 'ui://runes/workspace-0.4.1.html';
+  const oldTab = await client.readResource({ uri: oldTabUri });
+  assert.equal(oldTab.contents[0].uri, oldTabUri);
+  assert.equal(oldTab.contents[0].text, contents[0].text);
   assert.equal(contents[0]._meta['openai/ui'].preferredDisplayMode, 'fullscreen');
   assert.ok(contents[0]._meta['openai/ui'].availableDisplayModes.includes('fullscreen'));
   assert.ok(contents[0].text.includes('id="graph"'));

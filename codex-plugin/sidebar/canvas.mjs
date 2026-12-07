@@ -1,6 +1,7 @@
 import { edgeKey, layout, svg } from '../../web/graph.js';
 import { button, el } from '../../web/ui.js';
 import { bindCanvasInput } from './canvas-input.mjs';
+import { cardPlacements, createCardEditor } from './cards.mjs';
 
 const width = 152,
   height = 56;
@@ -49,7 +50,7 @@ function route(a, b, out, into, self, tip) {
 // # £createSidebarCanvas.component id=workspace.sidebar-canvas feature=workspace
 export function createSidebarCanvas(
   canvas,
-  { select, attachSource, connectionProblem, saveConnection, edit }
+  { select, attachSource, connectionProblem, saveConnection, saveCard, edit }
 ) {
   const world = svg('g'),
     defs = svg('defs'),
@@ -100,12 +101,19 @@ export function createSidebarCanvas(
     draft,
     saving,
     hint = '';
+  const placements = cardPlacements();
+  const editor = createCardEditor(canvas, {
+    toWorld: p => ({ x: (p.x - camera.x) / camera.k, y: (p.y - camera.y) / camera.k }),
+    toScreen: p => ({ x: p.x * camera.k + camera.x, y: p.y * camera.k + camera.y }),
+    save: (id, title, center, retry) => saveCard(id, title, { x: center.x - width / 2, y: center.y - height / 2 }, retry)
+  });
 
   function transform() {
     world.setAttribute('transform', 'translate(' + camera.x + ' ' + camera.y + ') scale(' + camera.k + ')');
     percent.textContent = Math.round(camera.k * 100) + '%';
     pane.style.backgroundSize = 20 * camera.k + 'px ' + 20 * camera.k + 'px';
     pane.style.backgroundPosition = camera.x + 'px ' + camera.y + 'px';
+    editor.position();
   }
   function fit() {
     const box = canvas.getBoundingClientRect();
@@ -164,7 +172,8 @@ export function createSidebarCanvas(
   }
   function draw(graph) {
     cancel();
-    positions = layout(graph.nodes, graph.edges, {
+    const automatic = graph.nodes.filter(node => !node.cardChange || !placements.get(node.id));
+    positions = layout(automatic, graph.edges, {
       width,
       height,
       gapX: 36,
@@ -177,6 +186,7 @@ export function createSidebarCanvas(
     wires.replaceChildren();
     badges.replaceChildren();
     for (const node of graph.nodes) {
+      if (node.cardChange && placements.get(node.id)) positions.set(node.id, placements.get(node.id));
       if (moved.has(node.id)) positions.set(node.id, moved.get(node.id));
       const point = positions.get(node.id);
       const card = svg('g', {
@@ -193,7 +203,7 @@ export function createSidebarCanvas(
       card.append(
         svg('title', {}, node.name + '\n' + node.id),
         svg('rect', { class: 'node-box', width, height, rx: 9 }),
-        svg('text', { class: 'node-role', x: 12, y: 19 }, roles[node.role] ?? node.role),
+        svg('text', { class: 'node-role', x: 12, y: 19 }, (roles[node.role] ?? node.role) + (node.cardChange ? ' · 제안' : '')),
         svg(
           'text',
           { class: 'node-name', x: 12, y: 40 },
@@ -255,7 +265,7 @@ export function createSidebarCanvas(
     for (const item of edges.values()) placeEdge(item);
     const files = new Set(graph.nodes.map((n) => n.file).filter(Boolean));
     filename.textContent = files.size === 1 ? [...files][0] : files.size ? files.size + '개 파일' : '';
-    const next = JSON.stringify([...nodes.keys()]);
+    const next = JSON.stringify(automatic.map(node => node.id));
     if (next !== signature || fitted) fit();
     signature = next;
   }
@@ -354,6 +364,7 @@ export function createSidebarCanvas(
   }
   function cancel() {
     input.cancel();
+    editor.close();
     clearTrace();
   }
   function setMode(next) {
@@ -417,6 +428,11 @@ export function createSidebarCanvas(
   const input = bindCanvasInput(canvas, {
     mode: () => mode,
     pick,
+    createCard: point => {
+      cancel();
+      select(undefined);
+      editor.open(point);
+    },
     trace: (source, target, local) => {
       if (draft) {
         draft = undefined;
@@ -440,6 +456,9 @@ export function createSidebarCanvas(
       node.card.setAttribute('transform', 'translate(' + next.x + ' ' + next.y + ')');
       for (const edge of new Set([...node.incoming, ...node.outgoing])) placeEdge(edge);
     },
+    finishMove(id) {
+      if (nodes.get(id)?.node.cardChange) placements.set(id, positions.get(id));
+    },
     pan(dx, dy) {
       camera.x += dx;
       camera.y += dy;
@@ -456,6 +475,7 @@ export function createSidebarCanvas(
   });
   new ResizeObserver(() => {
     if (fitted) fit();
+    editor.position();
   }).observe(canvas);
   canvas.removeAttribute('viewBox');
   sheet.hidden = true;
@@ -468,7 +488,12 @@ export function createSidebarCanvas(
     zoom,
     cancel,
     setMode,
-    reset() {
+    placeCard(id, point) {
+      placements.set(id, point);
+      fitted = false;
+    },
+    reset(project) {
+      placements.open(project);
       moved.clear();
       signature = undefined;
       fitted = true;

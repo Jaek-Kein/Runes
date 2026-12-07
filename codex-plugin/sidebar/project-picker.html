@@ -8,7 +8,7 @@
 <button id="panel-menu-button" type="button" popovertarget="panel-menu" aria-label="워크스페이스 메뉴" title="워크스페이스 메뉴" hidden>•••</button>
 <div id="panel-menu" popover="auto"></div>
 <div id="canvas-tools" role="group" aria-label="캔버스 도구">
-  <button type="button" data-mode="cursor" aria-label="커서" aria-keyshortcuts="V" aria-pressed="true" title="커서 (V) · 노드 이동, 빈 곳을 끌어 화면 이동">
+  <button type="button" data-mode="cursor" aria-label="커서" aria-keyshortcuts="V" aria-pressed="true" title="커서 (V) · 노드 이동, 빈 곳 드래그로 화면 이동, 더블클릭으로 새 카드">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 3 14 11-7 1.2L9 22Z"/></svg>
   </button>
   <button type="button" data-mode="arrow" aria-label="화살표" aria-keyshortcuts="A" aria-pressed="false" title="화살표 (A) · 노드 사이를 끌어 호출 제안">
@@ -16,3 +16,10 @@
   </button>
 </div>
 <output id="canvas-notice" hidden></output>
+<form id="card-editor" hidden>
+  <label for="card-name">새 카드</label>
+  <input id="card-name" name="cardName" placeholder="카드 이름" maxlength="120" required autocomplete="off">
+  <button type="submit" class="primary">제안 저장</button>
+  <button type="button" data-cancel aria-label="새 카드 취소">취소</button>
+  <output role="alert" hidden></output>
+</form>

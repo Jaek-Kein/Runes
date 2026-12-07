@@ -56,7 +56,7 @@ For the interactive browser workspace, install stable Rust, Cargo and a native l
 
 ## Try the local Codex plugin
 
-In a Codex desktop chat, ask “Open Runes for this project beside this chat.” Runes opens the project map in the chat’s right panel. Use the cursor (V) to move a node or drag the background to pan. Select a numbered connection to read its call site. Use the arrow (A) to drag between nodes, then save the proposed call. The top-right menu contains project switching, refresh, search, proposals and diagnostics. You can also add **Runes** from the chat’s panel tab menu or open the [standalone Runes workspace](codex://plugins/runes@runes-local/app/open_map) from the left sidebar.
+In a Codex desktop chat, ask “Open Runes for this project beside this chat.” Runes opens the project map in the chat’s right panel. Use the cursor (V) to move a node or drag the background to pan. Double-click empty space to name a new card. Enter saves it as a proposed function and Escape cancels. Select a numbered connection to read its call site. Use the arrow (A) to drag between nodes, then save the proposed call. The top-right menu contains project switching, refresh, search, proposals and diagnostics. You can also add **Runes** from the chat’s panel tab menu or open the [standalone Runes workspace](codex://plugins/runes@runes-local/app/open_map) from the left sidebar.
 
 To package the local plugin, use Node.js 22+, Rust, Cargo, and a native linker. Run these commands from the checkout with a Codex CLI that supports `codex plugin`. The package includes a viewer for the build machine's OS and architecture. The installed plugin requires Node.js 22+.
 

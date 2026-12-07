@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { readFile, realpath } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
@@ -14,6 +14,8 @@ import { projectSessions, sendProposal } from '../../src/handoff.ts';
 const directory = path.dirname(path.resolve(process.argv[1]));
 const manifest = JSON.parse(readFileSync(path.join(directory, '../../../plugin.json'), 'utf8'));
 const uri = 'ui://runes/workspace-' + manifest.version + '.html';
+// Codex can retire the install directory while a chat is still using this server.
+const sidebarHtml = readFileSync(path.join(directory, 'sidebar.html'), 'utf8');
 const logo = readFileSync(path.join(directory, '../../../assets/icon.png')).toString('base64');
 const icons = [{ src: 'data:image/png;base64,' + logo, mimeType: 'image/png' }];
 const server = new McpServer({ name: 'runes', title: 'Runes', version: manifest.version, icons });
@@ -42,16 +44,20 @@ async function scope({ projectRoot, config }) {
   return { root, options: config ? { config } : {} };
 }
 
-registerAppResource(server, 'Runes workspace', uri, {}, async () => ({
+const readSidebar = async requested => ({
   contents: [{
-    uri, mimeType: RESOURCE_MIME_TYPE, text: await readFile(path.join(directory, 'sidebar.html'), 'utf8'),
+    uri: requested.href, mimeType: RESOURCE_MIME_TYPE, text: sidebarHtml,
     _meta: {
       ui: { csp: { connectDomains: [], resourceDomains: [] } },
       // In a Codex chat, fullscreen mounts the widget in the conversation's side panel.
       'openai/ui': { availableDisplayModes: ['fullscreen', 'inline'], preferredDisplayMode: 'fullscreen' },
     },
   }],
-}));
+});
+registerAppResource(server, 'Runes workspace', uri, {}, readSidebar);
+// Open tabs keep their original resource URI when Codex reconnects to a newer server.
+server.registerResource('Existing Runes panels', new ResourceTemplate('ui://runes/workspace-{version}.html', { list: undefined }),
+  { mimeType: RESOURCE_MIME_TYPE }, readSidebar);
 
 registerAppTool(server, 'open_map', {
   title: 'Runes', icons, description: 'Open the Runes app to inspect the local project flow map, source and proposals.',

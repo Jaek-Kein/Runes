@@ -18,7 +18,7 @@ let workspace,
 const notes = new Map(),
   sourceCache = new Map();
 const graphView = appCanvas
-  ? appCanvas($('graph'), { select: selectGraphItem, attachSource, connectionProblem, saveConnection,
+  ? appCanvas($('graph'), { select: selectGraphItem, attachSource, connectionProblem, saveConnection, saveCard,
       edit: options => openComposer({ ...options, feature: currentFeature() }) })
   : createGraphView($('graph'), selectGraphItem);
 const openComposer = proposalComposer(
@@ -122,7 +122,7 @@ function selectGraphItem(item) {
 }
 function connectionProblem(source, target) {
   if (previewId) return '제안 미리보기를 닫고 연결하세요.';
-  if (![source, target].every(id => scoped.nodes.some(n => n.id === id && n.identity === 'explicit')))
+  if (![source, target].every(id => scoped.nodes.some(n => n.id === id && (n.identity === 'explicit' || n.cardChange))))
     return '연결하려면 양쪽 노드에 고유한 마커 ID가 필요합니다.';
   if (source === target) return '다른 도착 노드를 선택하세요.';
   const sameCall = edge => edge.source === source && edge.target === target && edge.kind === 'call';
@@ -133,15 +133,30 @@ function connectionProblem(source, target) {
 async function saveConnection(source, target) {
   const problem = connectionProblem(source, target);
   if (problem) throw new Error(problem);
-  const names = [source, target].map(id => scoped.nodes.find(n => n.id === id).name);
+  const endpoints = [source, target].map(id => scoped.nodes.find(n => n.id === id));
   const feature = currentFeature();
   const proposal = await api('/api/proposals', {
-    title: names.join(' → ').slice(0, 200), changes: [{ op: 'add-edge', source, target, kind: 'call' }],
+    title: endpoints.map(n => n.name).join(' → ').slice(0, 200),
+    changes: [...endpoints.flatMap(n => n.cardChange ? [n.cardChange] : []), { op: 'add-edge', source, target, kind: 'call' }],
     ...(feature && { feature })
   });
   proposalId = previewId = proposal.id;
   graphView.setMode('cursor');
   await refresh();
+}
+async function saveCard(id, title, position, retry) {
+  const feature = currentFeature();
+  // Freeform card titles can describe a declaration before it has a source identifier.
+  const isIdentifier = /^[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*$/u.test(title);
+  const change = { op: 'add-node', id, role: 'func', ...(isIdentifier && { name: title }) };
+  // The write may have succeeded even if its reply never reached the panel.
+  const recovered = retry && (await api('/api/workspace')).proposals.find(p =>
+    p.changes.length === 1 && p.changes[0].op === 'add-node' && p.changes[0].id === id);
+  const proposal = recovered || await api('/api/proposals', { title, changes: [change], ...(feature && { feature }) });
+  graphView.placeCard(id, position);
+  proposalId = proposal.id;
+  previewId = undefined;
+  updateWorkspace({ ...workspace, proposals: [proposal, ...workspace.proposals.filter(p => p.id !== proposal.id)] });
 }
 function stopConnecting() {
   fromNode = undefined;
@@ -295,6 +310,19 @@ function previewGraph(graph, proposal) {
   }
   return { nodes: [...nodes.values()], edges };
 }
+function graphWithCards(graph, proposals) {
+  const nodes = new Map(graph.nodes.map(node => [node.id, node]));
+  for (const proposal of proposals) {
+    const [change] = proposal.changes;
+    if (proposal.changes.length !== 1 || change.op !== 'add-node' || !change.id.startsWith('card.') || nodes.has(change.id)
+      || !['open', 'in-progress', 'submitted'].includes(proposal.status)) continue;
+    nodes.set(change.id, {
+      id: change.id, name: change.name ?? proposal.title, role: change.role,
+      features: proposal.feature ? [proposal.feature] : [], proposalAction: 'add', cardChange: change
+    });
+  }
+  return { ...graph, nodes: [...nodes.values()] };
+}
 function renderFlow() {
   const proposal = workspace.proposals.find((p) => p.id === previewId);
   const banner = $('preview');
@@ -308,8 +336,9 @@ function renderFlow() {
       })
     );
   }
+  const base = appCanvas ? graphWithCards(workspace.graph, workspace.proposals) : workspace.graph;
   scoped = scopedGraph(
-    proposal ? previewGraph(workspace.graph, proposal) : workspace.graph,
+    proposal ? previewGraph(base, proposal) : base,
     currentFeature(),
     $('dependencies').checked
   );
@@ -501,9 +530,9 @@ $('zoom-in').addEventListener('click', () => graphView.zoom(1.25));
 $('zoom-out').addEventListener('click', () => graphView.zoom(0.8));
 $('fit').addEventListener('click', graphView.fit);
 // Each app entrypoint owns its project selection and refreshes through the host.
-export function showAppProject(next, changed) {
+export function showAppProject(next, changed, projectKey) {
   if (changed) {
-    graphView.reset?.();
+    graphView.reset?.(projectKey);
     if ($('composer').open) $('composer').close();
     workspace = codex = selection = proposalId = previewId = undefined;
     notes.clear();
